@@ -11,7 +11,7 @@
 - **死亡演出可以延后房间结束**：`AbstractMonster.die()` 会把 `deathTimer` 加 1.8 秒（FAST_MODE 加 1.0）；`updateDeathAnimation()` 在 `deathTimer < 0` 时才置 `isDead` 并调 `AbstractRoom.endBattle()`。自定义怪可以 `super.die()` 后把 `deathTimer` 调成约 2.2 秒，房间会等倒地/溶解播完。
 - **结局链不用改**：心魔死后仍走原版 `ProceedButton → TrueVictoryRoom → Cutscene → VictoryScreen`；心脏/心魔共用四幅分镜 + 诗句页。现有 `VictoryPoem`（本地工作树）可原样复用。
 - **溶解 shader 可行**：`SpriteBatch.setShader/getShader` 存在。纵向溶解用 fragment shader；细碎“顶点偏移”需要把立绘画成细分 `Mesh`，单 quad 只能整体扭曲。
-- **选角选择用 `BaseMod.addSaveField` 存进 Run 存档**，不写全局 config；`CustomSavable<Integer>` 保存 `runChoice`。
+- **本局选择用 `BaseMod.addSaveField` 存进 Run 存档**；选角界面的上次选择写入玩家偏好，新局/再来一局沿用。
 - **求解器不需要专门适配**：阶段由 HP 推导、旧稿状态挂在玩家/Boss 实例、只用标准 intent/action/power、战斗内无自定义选牌界面。
 
 ## 1. 调用链证据
@@ -128,10 +128,10 @@ Postfix:
 
 - `BossChoice`：`enum Choice { HEART, HEARTMIND }`；`selected`（选角界面）与 `runChoice`（本局锁定）。
 - `BaseMod.addSaveField("zixiu:finalBoss", new CustomSavable<Integer>() { onSave -> runChoice.ordinal(); onLoad -> runChoice = ...; })`。
-- 选角 UI：在 `CharSelectRulesButton` 旁加独立的一行/一个按钮，默认心脏；点击切换；只对砚秋、`CardCrawlGame.mode == CHAR_SELECT` 显示；每日强制心脏。
-- 锁定：`receiveStartGame()` 把 `selected` 写入 `runChoice`；新开局默认心脏；继续游戏由 save field 恢复。
-- 待实测：`receiveStartGame` 与 save field `onLoad` 的先后顺序；用 `CardCrawlGame.loadingSave` / `AbstractDungeon.loadingSave` 区分新局和读档，避免读档时被 `selected` 覆盖。
-- 不写 `ZixiuConfig` / 全局 config；选择只随 Run 存档。
+- 选角 UI：在 `CharSelectRulesButton` 旁加独立的一行/一个按钮，默认心脏；点击切换；只对砚秋、`CardCrawlGame.mode == CHAR_SELECT` 显示；每日/无尽强制心脏。
+- 锁定：`receiveStartGame()` 把 `selected` 写入 `runChoice`；读档由 save field 恢复。
+- 偏好：`selected` 写入 `CardCrawlGame.playerPref`（`zixiu_FINAL_BOSS`），新局/再来一局/重启游戏都沿用上次选择；每日/无尽只改本局 `runChoice`，不覆盖偏好。
+- 待实测：`receiveStartGame` 与 save field `onLoad` 的先后顺序；用 `CardCrawlGame.loadingSave` / `AbstractDungeon.loadingSave` 区分新局和读档，避免读档时被偏好覆盖。
 
 ### 1.7 旧稿 tracker
 
@@ -166,10 +166,10 @@ Postfix:
 
 ### Phase 1 — 选择与存档
 
-- 新增 `BossChoice`（enum + selected/runChoice + save field）。
+- 新增 `BossChoice`（enum + selected/runChoice + save field + 玩家偏好）。
 - 新增 `BossChoiceButton`（参考 `CharSelectRulesButton`，独立命中区）。
-- `receiveStartGame` 锁定选择；每日强制心脏。
-- 验证：选心脏时 Act 4 完全原版；选心魔时 `getBoss` 返回自定义组；读档/继续保留选择。
+- `receiveStartGame` 锁定选择；每日/无尽本局强制心脏，不覆盖偏好。
+- 验证：选心脏时 Act 4 完全原版；选心魔时 `getBoss` 返回自定义组；读档/继续保留选择；新局/再来一局沿用上次选择。
 
 ### Phase 2 — 基础 Boss 与场景
 
