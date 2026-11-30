@@ -12,6 +12,7 @@ import com.megacrit.cardcrawl.actions.common.ApplyPowerAction;
 import com.megacrit.cardcrawl.actions.common.DamageAction;
 import com.megacrit.cardcrawl.actions.common.GainBlockAction;
 import com.megacrit.cardcrawl.actions.common.MakeTempCardInDiscardAction;
+import com.megacrit.cardcrawl.actions.common.MakeTempCardInDrawPileAction;
 import com.megacrit.cardcrawl.cards.AbstractCard;
 import com.megacrit.cardcrawl.cards.DamageInfo;
 import com.megacrit.cardcrawl.cards.status.Burn;
@@ -29,6 +30,7 @@ import com.megacrit.cardcrawl.powers.AbstractPower;
 import com.megacrit.cardcrawl.powers.DrawReductionPower;
 import com.megacrit.cardcrawl.powers.FrailPower;
 import com.megacrit.cardcrawl.powers.StrengthPower;
+import com.megacrit.cardcrawl.powers.ThornsPower;
 import com.megacrit.cardcrawl.powers.VulnerablePower;
 import com.megacrit.cardcrawl.powers.WeakPower;
 import com.megacrit.cardcrawl.vfx.SpeechBubble;
@@ -37,6 +39,8 @@ import com.megacrit.cardcrawl.vfx.combat.GiantFireEffect;
 import zixiu.ZixiuMod;
 import zixiu.powers.BurnPower;
 import zixiu.powers.ChengFengPower;
+import zixiu.powers.DamageCapPower;
+import zixiu.powers.DamageResistancePower;
 import zixiu.powers.ExposurePower;
 import zixiu.powers.FengShiPower;
 import zixiu.powers.HuaJiePower;
@@ -102,6 +106,7 @@ public class HeartmindMonster extends AbstractMonster {
 
     private static final int HP = 1000;
     private static final int HP_A20 = 1080;
+    private static final int DAMAGE_RESIST_PERCENT = 15;
 
     private static final float HB_X = 0.0F;
     private static final float HB_Y = -10.0F;
@@ -206,6 +211,10 @@ public class HeartmindMonster extends AbstractMonster {
     /** 被动削攻每回合只触发一次。 */
     private boolean passiveWeakUsed;
 
+    /** 旧稿护体：本回合已失去生命 / 受击格挡 / 凡庸只发一次。 */
+    private int damageThisTurn;
+    private int cardsPlayedForNormality;
+
     /** MonsterStrings 在 Boss 实例构造时读取，避免类初始化早于本地化加载。 */
     private final String[] moves;
     private final String[] dialog;
@@ -230,6 +239,8 @@ public class HeartmindMonster extends AbstractMonster {
         }
         this.type = EnemyType.BOSS;
         setHp(AbstractDungeon.ascensionLevel >= 20 ? HP_A20 : HP);
+        this.addPower(new DamageCapPower(this, Math.max(1, this.maxHealth * 20 / 100)));
+        this.addPower(new DamageResistancePower(this, DAMAGE_RESIST_PERCENT));
         this.shadowImg = ImageMaster.loadImage(SHADOW_IMG);
         this.colorImg = ImageMaster.loadImage(COLOR_IMG);
         this.img = this.shadowImg;
@@ -588,6 +599,7 @@ public class HeartmindMonster extends AbstractMonster {
         AbstractPlayer p = AbstractDungeon.player;
         this.modeStep++;
         this.passiveWeakUsed = false;
+        this.damageThisTurn = 0;
         if (!this.saidKnown && !isPhase2()) {
             this.saidKnown = true;
             say(DIALOG_KNOWN);
@@ -987,7 +999,30 @@ public class HeartmindMonster extends AbstractMonster {
             }
         }
 
+        // 全局伤害抗性：先按百分比减伤，再由旧稿护体封顶
+        if (playerHit && !this.isDying && !this.isDead) {
+            info.output = (int) Math.ceil(
+                    info.output * (100 - DAMAGE_RESIST_PERCENT) / 100.0);
+        }
+
+        // 旧稿护体：每回合总损失封顶，防止一两回合被爆发秒杀
+        if (playerHit && !this.isDying && !this.isDead) {
+            int cap = Math.max(1, this.maxHealth * 20 / 100);
+            int remaining = cap - this.damageThisTurn;
+            if (remaining <= 0) {
+                info.output = 0;
+            } else if (info.output > remaining) {
+                info.output = remaining;
+            }
+        }
+
         super.damage(info);
+
+        if (playerHit && !this.isDying && !this.isDead) {
+            this.damageThisTurn += Math.max(0, this.lastDamageTaken);
+            // 受击护盾不设上限：多段攻击每一段都会先撞上一小层格挡
+            this.addBlock(2 + stage());
+        }
 
         // 断锋：高额单次攻击转化为承锋
         if (playerHit && this.mode == OldDraft.Mode.DUAN_FENG) {
@@ -1051,6 +1086,13 @@ public class HeartmindMonster extends AbstractMonster {
             // 立即加，保证接下来 createIntent 显示的就是加成后的伤害。
             int gain = stage >= 3 ? AWAKEN3_STR : AWAKEN_STR;
             this.addPower(new StrengthPower(this, gain));
+
+            // 千锋：多段攻击要面对荆棘
+            if (this.mode == OldDraft.Mode.QIAN_FENG) {
+                addToBottom(new ApplyPowerAction(this, this,
+                        new ThornsPower(this, stage >= 3 ? 1 : 2), stage >= 3 ? 1 : 2));
+            }
+
             this.rollMove();
             this.createIntent();
         }
@@ -1059,6 +1101,12 @@ public class HeartmindMonster extends AbstractMonster {
     private void onPlayerCard(AbstractCard card) {
         if (card == null) {
             return;
+        }
+        this.cardsPlayedForNormality++;
+        if (this.cardsPlayedForNormality >= 6) {
+            this.cardsPlayedForNormality -= 6;
+            addToBottom(new MakeTempCardInDrawPileAction(
+                    new EtherealNormality(), 1, true, true, false));
         }
         if (card.type == AbstractCard.CardType.ATTACK) {
             this.attackPlays = Math.min(999, this.attackPlays + 1);
