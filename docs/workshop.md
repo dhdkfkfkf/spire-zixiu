@@ -72,6 +72,12 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 3. 复制 jar 到工作区、改 `changeNote`，双击 `upload.cmd`。
 4. `git tag v<版本> && git push --tags`，在 GitHub Release 附上 `mod/zixiu.jar` 和更新说明。
 
+## 1.2.0 更新说明（changeNote）
+
+```
+1.2.0：心魔·旧我改为按整局战斗遥测选择四套针对模式——断锋（承锋）、千锋（截锋）、蚀骨（化劫）、妄机（推演），一场只启用一套；60%/30% 两次半血觉醒对应临摹/改写/妄造，阶段火焰增强；四套模式各有 4 个意图与招式名。本次未做实机平衡测试，机制/数值为首版。
+```
+
 ## 1.1.0 更新说明（changeNote）
 
 ```
@@ -149,7 +155,7 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 选角背景、战斗立绘、死亡图、四张通关分镜（一张背景 + 三格画面）。
 
 ■ 状态
-1.1.0，新增可选终局 Boss「心魔·旧我」；战斗验证初步完成，数值仍在调整。欢迎反馈。
+1.2.0，心魔四套针对模式与 60%/30% 两次半血觉醒；战斗验证初步完成，数值仍在调整。欢迎反馈。
 
 适配游戏版本 12-18-2022（最终版），需要 ModTheSpire / BaseMod / StSLib。
 ```

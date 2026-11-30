@@ -64,6 +64,34 @@ public class ZixiuDevCommand extends ConsoleCommand {
             DevConsole.log("进入砚秋通关结局（四幅分镜 → 诗句 → 胜利结算）");
             return;
         }
+        if (sub.equals("stats")) {
+            DevConsole.log(OldDraftTracker.LIVE.debugSummary());
+            return;
+        }
+        if (sub.equals("mode")) {
+            if (tokens.length < 3) {
+                DevConsole.log("用法: zixiu mode duan|qian|shi|wang|auto");
+                return;
+            }
+            String rawMode = tokens[2].toLowerCase();
+            if (rawMode.equals("auto") || rawMode.equals("off")) {
+                OldDraftTracker.forcedMode = null;
+                DevConsole.log("心魔模式 -> 自动（按整局表现）");
+                return;
+            }
+            OldDraft.Mode mode = parseMode(rawMode);
+            if (mode == null) {
+                DevConsole.log("未知模式；用 duan / qian / shi / wang");
+                return;
+            }
+            OldDraftTracker.forcedMode = mode;
+            HeartmindMonster active = findBoss();
+            if (active != null) {
+                active.setMode(mode);
+            }
+            DevConsole.log("心魔模式 -> " + mode);
+            return;
+        }
         HeartmindMonster boss = findBoss();
         if (boss == null) {
             DevConsole.log("当前战斗没有心魔。先执行 fight heartmind");
@@ -93,6 +121,25 @@ public class ZixiuDevCommand extends ConsoleCommand {
             DevConsole.log("心魔 HP -> " + boss.currentHealth + "/" + boss.maxHealth + "（觉醒）");
             return;
         }
+        if (sub.equals("stage")) {
+            if (tokens.length < 3) {
+                DevConsole.log("用法: zixiu stage 1|2|3");
+                return;
+            }
+            int stage;
+            try {
+                stage = Integer.parseInt(tokens[2]);
+            } catch (NumberFormatException e) {
+                DevConsole.log("用法: zixiu stage 1|2|3");
+                return;
+            }
+            stage = Math.max(1, Math.min(3, stage));
+            int pct = stage == 3 ? 20 : stage == 2 ? 40 : 80;
+            boss.currentHealth = Math.max(1, boss.maxHealth * pct / 100);
+            boss.healthBarUpdatedEvent();
+            DevConsole.log("心魔 stage -> " + stage + "（HP " + boss.currentHealth + "/" + boss.maxHealth + "）");
+            return;
+        }
         if (sub.equals("die")) {
             boss.currentHealth = 0;
             boss.healthBarUpdatedEvent();
@@ -111,6 +158,9 @@ public class ZixiuDevCommand extends ConsoleCommand {
         options.add("die");
         options.add("poem");
         options.add("ending");
+        options.add("stats");
+        options.add("mode");
+        options.add("stage");
         return options;
     }
 
@@ -134,6 +184,26 @@ public class ZixiuDevCommand extends ConsoleCommand {
         AbstractDungeon.screen = AbstractDungeon.CurrentScreen.VICTORY;
         AbstractDungeon.isScreenUp = true;
         AbstractDungeon.overlayMenu.showBlackScreen(1.0F);
+    }
+
+    private static OldDraft.Mode parseMode(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.toLowerCase();
+        if (value.equals("duan") || value.equals("df") || value.equals("断锋")) {
+            return OldDraft.Mode.DUAN_FENG;
+        }
+        if (value.equals("qian") || value.equals("qf") || value.equals("千锋")) {
+            return OldDraft.Mode.QIAN_FENG;
+        }
+        if (value.equals("shi") || value.equals("sg") || value.equals("蚀骨")) {
+            return OldDraft.Mode.SHI_GU;
+        }
+        if (value.equals("wang") || value.equals("wj") || value.equals("妄机")) {
+            return OldDraft.Mode.WANG_JI;
+        }
+        return null;
     }
 
     private static HeartmindMonster findBoss() {        if (AbstractDungeon.getMonsters() == null) {

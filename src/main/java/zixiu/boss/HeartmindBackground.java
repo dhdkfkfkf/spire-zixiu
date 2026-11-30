@@ -46,7 +46,7 @@ public final class HeartmindBackground {
         }
         drawBlack(sb);
         if (boss.isPhase2()) {
-            spawnBackgroundFire();
+            spawnBackgroundFire(boss.isStage3() ? 4 : 2, boss.isStage3() ? 0.07F : 0.11F);
         }
     }
 
@@ -62,15 +62,15 @@ public final class HeartmindBackground {
     }
 
     /** 二阶段：纯黑背景上沿底部持续冒火，取代书房图。 */
-    private static void spawnBackgroundFire() {
+    private static void spawnBackgroundFire(int count, float interval) {
         float dt = Math.min(Gdx.graphics.getDeltaTime(), 0.1F);
         fireTimer -= dt;
         if (fireTimer > 0.0F) {
             return;
         }
-        fireTimer = 0.11F;
+        fireTimer = interval;
         float floorY = AbstractDungeon.floorY;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < count; i++) {
             float x = MathUtils.random(0.0F, Settings.WIDTH);
             float y = floorY + MathUtils.random(0.0F, 70.0F) * Settings.scale;
             AbstractDungeon.effectList.add(new FlameParticleEffect(x, y));

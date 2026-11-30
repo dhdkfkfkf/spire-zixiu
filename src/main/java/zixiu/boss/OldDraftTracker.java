@@ -44,10 +44,27 @@ public final class OldDraftTracker {
     private int chains;
     private int exposures;
     private int burns;
+
+    // 整局战斗遥测：用于四模式评分，不做数值惩罚
+    private int hits;
+    private int peakHit;
+    private int bigHits;
+    private int burstDamage;
+    private int totalDamage;
+    private int dotDamage;
+    private int energyGained;
+    private int cardsDrawn;
+    private int blockGained;
+    private int powersPlayed;
+    private int repeatedPlays;
+
     private final Map<String, Integer> cards = new HashMap<String, Integer>();
 
     /** 读档先放这里，等玩家/开局就绪后合并进 LIVE。 */
     private static String pending;
+
+    /** 开发测试用：强制下一场心魔使用某个模式。 */
+    public static OldDraft.Mode forcedMode;
 
     private OldDraftTracker() {
     }
@@ -65,9 +82,13 @@ public final class OldDraftTracker {
             this.skill++;
         } else if (card.type == AbstractCard.CardType.POWER) {
             this.power++;
+            this.recordPowerPlayed();
         }
         if (card.cardID != null) {
             Integer old = this.cards.get(card.cardID);
+            if (old != null) {
+                this.recordRepeat();
+            }
             this.cards.put(card.cardID, Integer.valueOf(old == null ? 1 : old.intValue() + 1));
         }
     }
@@ -107,13 +128,126 @@ public final class OldDraftTracker {
         }
     }
 
+    /** 玩家对敌人的一次命中：output 为格挡前伤害，actual 为实际扣血。 */
+    public void recordHit(int output, int actual) {
+        if (output <= 0) {
+            return;
+        }
+        this.hits = cap(this.hits + 1);
+        if (actual > this.peakHit) {
+            this.peakHit = actual;
+        }
+        if (actual >= 25) {
+            this.bigHits = cap(this.bigHits + 1);
+            this.burstDamage = cap(this.burstDamage + actual);
+        }
+        this.totalDamage = cap(this.totalDamage + Math.max(0, actual));
+    }
+
+    public void recordDotDamage(int amount) {
+        if (amount > 0) {
+            this.dotDamage = cap(this.dotDamage + amount);
+        }
+    }
+
+    public void recordEnergyGained(int amount) {
+        if (amount > 0) {
+            this.energyGained = cap(this.energyGained + amount);
+        }
+    }
+
+    public void recordCardsDrawn(int amount) {
+        if (amount > 0) {
+            this.cardsDrawn = cap(this.cardsDrawn + amount);
+        }
+    }
+
+    public void recordBlockGained(int amount) {
+        if (amount > 0) {
+            this.blockGained = cap(this.blockGained + amount);
+        }
+    }
+
+    public void recordPowerPlayed() {
+        this.powersPlayed = cap(this.powersPlayed + 1);
+    }
+
+    public void recordRepeat() {
+        this.repeatedPlays = cap(this.repeatedPlays + 1);
+    }
+
+    private static int cap(int value) {
+        return Math.min(999999, value);
+    }
+
+    /** 开发用：一行打印当前整局遥测和最终模式。 */
+    public String debugSummary() {
+        OldDraft snapshot = snapshot();
+        return "mode=" + snapshot.mode
+                + " style=" + snapshot.style
+                + " hits=" + hits + " peak=" + peakHit + " big=" + bigHits
+                + " total=" + totalDamage + " dot=" + dotDamage
+                + " energy=" + energyGained + " draw=" + cardsDrawn
+                + " block=" + blockGained + " powers=" + powersPlayed
+                + " repeats=" + repeatedPlays + " chains=" + chains
+                + " fusions=" + fusions + " splits=" + splits;
+    }
+
     // ---- 快照 ----
 
     public OldDraft snapshot() {
         List<Map.Entry<String, Integer>> top = topCards();
         String topId = top.isEmpty() ? null : top.get(0).getKey();
         return new OldDraft(this.attack, this.skill, this.power,
-                this.fusions, this.splits, this.chains, this.exposures, this.burns, topId);
+                this.fusions, this.splits, this.chains, this.exposures, this.burns,
+                topId, selectMode());
+    }
+
+    /**
+     * 四模式评分。四项都只是行为倾向，不做隐藏数值惩罚；
+     * 没有任何有效数据时返回 null，由 OldDraft 按旧稿风格稳定回退。
+     */
+    private OldDraft.Mode selectMode() {
+        if (forcedMode != null) {
+            return forcedMode;
+        }
+        int played = this.attack + this.skill + this.power;
+        double burst = this.peakHit / 3.0
+                + this.bigHits
+                + (this.totalDamage > 0
+                ? this.burstDamage * 5.0 / this.totalDamage : 0.0);
+        // 千锋看的是“每张攻击牌打出的额外段数”，而不是总命中数；
+        // 否则任何卡组都会因为一路打怪而把命中数堆高。
+        double multi = Math.max(0, this.hits - this.attack) * 10.0
+                / Math.max(1, this.attack)
+                + this.chains * 0.2;
+        double dot = (this.totalDamage > 0
+                ? this.dotDamage * 30.0 / this.totalDamage : 0.0)
+                + (this.exposures + this.burns) * 10.0 / Math.max(1, played);
+        // 引擎按“每张牌产生的资源”归一，避免长局自动把妄机推到最高分
+        double engine = played == 0 ? 0.0
+                : (this.energyGained * 2.0
+                + this.cardsDrawn * 2.0
+                + this.blockGained * 0.3
+                + this.powersPlayed * 10.0
+                + this.repeatedPlays * 4.0
+                + (this.fusions + this.splits) * 3.0) / played;
+
+        double max = Math.max(Math.max(burst, multi), Math.max(dot, engine));
+        if (max <= 0.0001) {
+            return null;
+        }
+        // 稳定 tie-break：同一分数按固定顺序，不随机
+        if (Math.abs(burst - max) < 0.0001) {
+            return OldDraft.Mode.DUAN_FENG;
+        }
+        if (Math.abs(multi - max) < 0.0001) {
+            return OldDraft.Mode.QIAN_FENG;
+        }
+        if (Math.abs(dot - max) < 0.0001) {
+            return OldDraft.Mode.SHI_GU;
+        }
+        return OldDraft.Mode.WANG_JI;
     }
 
     private List<Map.Entry<String, Integer>> topCards() {
@@ -144,6 +278,17 @@ public final class OldDraftTracker {
         copy.chains = this.chains;
         copy.exposures = this.exposures;
         copy.burns = this.burns;
+        copy.hits = this.hits;
+        copy.peakHit = this.peakHit;
+        copy.bigHits = this.bigHits;
+        copy.burstDamage = this.burstDamage;
+        copy.totalDamage = this.totalDamage;
+        copy.dotDamage = this.dotDamage;
+        copy.energyGained = this.energyGained;
+        copy.cardsDrawn = this.cardsDrawn;
+        copy.blockGained = this.blockGained;
+        copy.powersPlayed = this.powersPlayed;
+        copy.repeatedPlays = this.repeatedPlays;
         copy.cards.putAll(this.cards);
         return copy;
     }
@@ -158,6 +303,17 @@ public final class OldDraftTracker {
         this.chains = source.chains;
         this.exposures = source.exposures;
         this.burns = source.burns;
+        this.hits = source.hits;
+        this.peakHit = source.peakHit;
+        this.bigHits = source.bigHits;
+        this.burstDamage = source.burstDamage;
+        this.totalDamage = source.totalDamage;
+        this.dotDamage = source.dotDamage;
+        this.energyGained = source.energyGained;
+        this.cardsDrawn = source.cardsDrawn;
+        this.blockGained = source.blockGained;
+        this.powersPlayed = source.powersPlayed;
+        this.repeatedPlays = source.repeatedPlays;
         this.cards.clear();
         this.cards.putAll(source.cards);
     }
@@ -172,6 +328,17 @@ public final class OldDraftTracker {
         this.chains = 0;
         this.exposures = 0;
         this.burns = 0;
+        this.hits = 0;
+        this.peakHit = 0;
+        this.bigHits = 0;
+        this.burstDamage = 0;
+        this.totalDamage = 0;
+        this.dotDamage = 0;
+        this.energyGained = 0;
+        this.cardsDrawn = 0;
+        this.blockGained = 0;
+        this.powersPlayed = 0;
+        this.repeatedPlays = 0;
         this.cards.clear();
     }
 
@@ -185,6 +352,17 @@ public final class OldDraftTracker {
         this.chains += other.chains;
         this.exposures += other.exposures;
         this.burns += other.burns;
+        this.hits += other.hits;
+        this.peakHit = Math.max(this.peakHit, other.peakHit);
+        this.bigHits += other.bigHits;
+        this.burstDamage += other.burstDamage;
+        this.totalDamage += other.totalDamage;
+        this.dotDamage += other.dotDamage;
+        this.energyGained += other.energyGained;
+        this.cardsDrawn += other.cardsDrawn;
+        this.blockGained += other.blockGained;
+        this.powersPlayed += other.powersPlayed;
+        this.repeatedPlays += other.repeatedPlays;
         for (Map.Entry<String, Integer> entry : other.cards.entrySet()) {
             Integer old = this.cards.get(entry.getKey());
             this.cards.put(entry.getKey(), Integer.valueOf(
@@ -201,7 +379,13 @@ public final class OldDraftTracker {
                 .append(this.skill).append(',').append(this.power).append(',')
                 .append(this.fusions).append(',').append(this.splits).append(',')
                 .append(this.chains).append(',').append(this.exposures).append(',')
-                .append(this.burns).append('|');
+                .append(this.burns).append(',')
+                .append(this.hits).append(',').append(this.peakHit).append(',')
+                .append(this.bigHits).append(',').append(this.burstDamage).append(',')
+                .append(this.totalDamage).append(',').append(this.dotDamage).append(',')
+                .append(this.energyGained).append(',').append(this.cardsDrawn).append(',')
+                .append(this.blockGained).append(',').append(this.powersPlayed).append(',')
+                .append(this.repeatedPlays).append('|');
         boolean first = true;
         for (Map.Entry<String, Integer> entry : topCards()) {
             if (!first) {
@@ -233,6 +417,19 @@ public final class OldDraftTracker {
                     tracker.chains = Integer.parseInt(parts[6].trim());
                     tracker.exposures = Integer.parseInt(parts[7].trim());
                     tracker.burns = Integer.parseInt(parts[8].trim());
+                }
+                if (parts.length >= 20) {
+                    tracker.hits = Integer.parseInt(parts[9].trim());
+                    tracker.peakHit = Integer.parseInt(parts[10].trim());
+                    tracker.bigHits = Integer.parseInt(parts[11].trim());
+                    tracker.burstDamage = Integer.parseInt(parts[12].trim());
+                    tracker.totalDamage = Integer.parseInt(parts[13].trim());
+                    tracker.dotDamage = Integer.parseInt(parts[14].trim());
+                    tracker.energyGained = Integer.parseInt(parts[15].trim());
+                    tracker.cardsDrawn = Integer.parseInt(parts[16].trim());
+                    tracker.blockGained = Integer.parseInt(parts[17].trim());
+                    tracker.powersPlayed = Integer.parseInt(parts[18].trim());
+                    tracker.repeatedPlays = Integer.parseInt(parts[19].trim());
                 }
             }
             if (bar >= 0 && bar + 1 < raw.length()) {

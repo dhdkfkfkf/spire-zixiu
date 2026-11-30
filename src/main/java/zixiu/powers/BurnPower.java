@@ -43,6 +43,10 @@ public class BurnPower extends AbstractPower {
         addToBot(new DamageAction(this.owner,
                 new DamageInfo(this.owner, this.amount, DamageInfo.DamageType.HP_LOSS),
                 AbstractGameAction.AttackEffect.FIRE));
+        if (AbstractDungeon.player instanceof zixiu.character.ZixiuCharacter
+                && this.owner != AbstractDungeon.player) {
+            zixiu.boss.OldDraftTracker.LIVE.recordDotDamage(this.amount);
+        }
         // 回合结束烧掉一层（伤害按扣减前的层数结算）
         this.amount--;
         if (this.amount <= 0) {

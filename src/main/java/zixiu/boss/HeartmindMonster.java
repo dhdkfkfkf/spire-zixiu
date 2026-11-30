@@ -16,6 +16,7 @@ import com.megacrit.cardcrawl.cards.AbstractCard;
 import com.megacrit.cardcrawl.cards.DamageInfo;
 import com.megacrit.cardcrawl.cards.status.Burn;
 import com.megacrit.cardcrawl.characters.AbstractPlayer;
+import com.megacrit.cardcrawl.core.AbstractCreature;
 import com.megacrit.cardcrawl.core.CardCrawlGame;
 import com.megacrit.cardcrawl.core.Settings;
 import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
@@ -24,6 +25,7 @@ import com.megacrit.cardcrawl.helpers.ImageMaster;
 import com.megacrit.cardcrawl.localization.CardStrings;
 import com.megacrit.cardcrawl.localization.MonsterStrings;
 import com.megacrit.cardcrawl.monsters.AbstractMonster;
+import com.megacrit.cardcrawl.powers.AbstractPower;
 import com.megacrit.cardcrawl.powers.FrailPower;
 import com.megacrit.cardcrawl.powers.StrengthPower;
 import com.megacrit.cardcrawl.powers.VulnerablePower;
@@ -32,11 +34,16 @@ import com.megacrit.cardcrawl.vfx.SpeechBubble;
 import com.megacrit.cardcrawl.vfx.combat.FlameParticleEffect;
 import com.megacrit.cardcrawl.vfx.combat.GiantFireEffect;
 import zixiu.ZixiuMod;
+import zixiu.powers.BurnPower;
+import zixiu.powers.ChengFengPower;
+import zixiu.powers.ExposurePower;
+import zixiu.powers.JieFengPower;
+import zixiu.powers.TuiYanPower;
 
 /**
  * 心魔·旧我：砚秋终局的专属 Boss（Act 4 替换原版心脏）。
  *
- * <p>完整流程：两阶段固定/旧稿招式 → 50% 觉醒（0.8s 输入锁 + 换装/换景 + 重掷意图）
+ * <p>完整流程：四模式招式 → 60%/30% 两次半血觉醒（0.8s 输入锁 + 换装/换景 + 重掷意图）
  * → 死亡倒地 + 纵向溶解 → 原版 TrueVictoryRoom / 诗句页 / 胜利结算。
  *
  * <p>求解器友好：阶段只由 HP 推导；旧稿在 OldDraftTracker + PilotStatics，Boss 个性和
@@ -57,12 +64,35 @@ public class HeartmindMonster extends AbstractMonster {
     private static final int MOVE_WILD_GUARD = 6;
     private static final int MOVE_FRAIL = 7;
 
+    // 四模式 MOVES 下标
+    private static final int MOVE_DF_WINDUP = 8;
+    private static final int MOVE_DF_COUNTER = 9;
+    private static final int MOVE_DF_GUARD = 10;
+    private static final int MOVE_DF_BREAK = 11;
+    private static final int MOVE_QF_GUARD = 12;
+    private static final int MOVE_QF_SLASH = 13;
+    private static final int MOVE_QF_GATHER = 14;
+    private static final int MOVE_QF_BREAK = 15;
+    private static final int MOVE_SG_ERODE = 16;
+    private static final int MOVE_SG_CLEANSE = 17;
+    private static final int MOVE_SG_CORRODE = 18;
+    private static final int MOVE_SG_RETURN = 19;
+    private static final int MOVE_WJ_OBSERVE = 20;
+    private static final int MOVE_WJ_SEAL = 21;
+    private static final int MOVE_WJ_REVERSE = 22;
+    private static final int MOVE_WJ_BREAK = 23;
+
     private static final int DIALOG_INTRO = 0;
     private static final int DIALOG_KNOWN = 1;
     private static final int DIALOG_AWAKEN = 2;
     private static final int DIALOG_LAST_WORD = 3;
     private static final int DIALOG_DEATH = 4;
     private static final int DIALOG_REPEAT = 5;
+    private static final int DIALOG_AWAKEN3 = 6;
+    private static final int DIALOG_DF = 7;
+    private static final int DIALOG_QF = 8;
+    private static final int DIALOG_SG = 9;
+    private static final int DIALOG_WJ = 10;
 
     private static final int HP = 1000;
     private static final int HP_A20 = 1080;
@@ -96,8 +126,27 @@ public class HeartmindMonster extends AbstractMonster {
     private static final int FRAIL_DMG = 15;
     private static final int FRAIL_AMT = 2;
     private static final int AWAKEN_STR = 2;
+    private static final int AWAKEN3_STR = 2;
     /** 二阶段每个回合结束时稳定 +1 力量：可见、可预期，但会持续滚雪球。 */
     private static final int PHASE2_STR_GAIN = 1;
+
+    // 四模式意图 id
+    private static final byte DF_WINDUP = 10;
+    private static final byte DF_COUNTER = 11;
+    private static final byte DF_GUARD = 12;
+    private static final byte DF_BREAK = 13;
+    private static final byte QF_GUARD = 14;
+    private static final byte QF_SLASH = 15;
+    private static final byte QF_GATHER = 16;
+    private static final byte QF_BREAK = 17;
+    private static final byte SG_ERODE = 18;
+    private static final byte SG_CLEANSE = 19;
+    private static final byte SG_CORRODE = 20;
+    private static final byte SG_RETURN = 21;
+    private static final byte WJ_OBSERVE = 22;
+    private static final byte WJ_SEAL = 23;
+    private static final byte WJ_REVERSE = 24;
+    private static final byte WJ_BREAK = 25;
 
     private static final String SHADOW_IMG = "zixiu/images/monsters/heartmind_shadow.png";
     private static final String COLOR_IMG = "zixiu/images/monsters/heartmind.png";
@@ -107,15 +156,19 @@ public class HeartmindMonster extends AbstractMonster {
     private Texture shadowImg;
     private Texture colorImg;
 
-    /** 纯视觉：一阶段灰影 → 二阶段彩图。逻辑阶段始终看 HP。 */
+    /** 纯视觉：一阶段灰影 → 二阶段彩图 → 三阶段更盛的墨火。逻辑阶段始终看 HP。 */
     private boolean phase2Visual;
+    private boolean phase3Visual;
     private float fireTimer;
 
     /** 旧稿快照；只影响招式选择，不参与数值。 */
     private OldDraft draft;
+    /** 本场固定的四模式之一；战斗内不切换。 */
+    private OldDraft.Mode mode;
 
-    /** 50% 觉醒只触发一次。 */
+    /** 60% / 30% 各一次觉醒；阶段由 HP 推导，不存额外血条。 */
     private boolean awakened;
+    private boolean awakened3;
 
     /** 二阶段有限观察：玩家连续出同类型牌时换一次招。 */
     private AbstractCard.CardType lastPlayerType;
@@ -124,8 +177,16 @@ public class HeartmindMonster extends AbstractMonster {
     private AbstractCard.CardType pendingReactionType;
     private boolean reacted;
 
-    /** 二阶段固定循环的下标；每打一回合前进一格。 */
-    private int phase2Step;
+    /** 模式循环的下标；每打一回合前进一格。 */
+    private int modeStep;
+
+    // 四模式状态
+    private int chengFeng;
+    private int jieFeng;
+    private int tuiYan;
+    private int attackPlays;
+    private int skillPlays;
+    private int powerPlays;
 
     /** MonsterStrings 在 Boss 实例构造时读取，避免类初始化早于本地化加载。 */
     private final String[] moves;
@@ -155,11 +216,14 @@ public class HeartmindMonster extends AbstractMonster {
         this.colorImg = ImageMaster.loadImage(COLOR_IMG);
         this.img = this.shadowImg;
         this.phase2Visual = false;
+        this.phase3Visual = false;
         this.fireTimer = 0.0F;
         this.awakened = false;
+        this.awakened3 = false;
         this.playerRepeat = 0;
         OldDraftTracker.applyPending();
         this.draft = OldDraftTracker.LIVE.snapshot();
+        this.mode = this.draft == null ? OldDraft.Mode.DUAN_FENG : this.draft.mode;
 
         AbstractCard top = this.draft == null || this.draft.topCardId == null
                 ? null : CardLibrary.getCard(this.draft.topCardId);
@@ -172,9 +236,43 @@ public class HeartmindMonster extends AbstractMonster {
         this.topCardName = name;
     }
 
-    /** 低于 50% 进入二阶段；阶段本身不存任何隐藏计数器。 */
+    /** 低于 60% 进入二阶段；阶段本身不存任何隐藏计数器。 */
+    /** 60% 以下进入改写。 */
     public boolean isPhase2() {
-        return this.currentHealth > 0 && this.currentHealth * 2 < this.maxHealth;
+        return this.currentHealth > 0 && this.currentHealth * 10 < this.maxHealth * 6;
+    }
+
+    /** 30% 以下进入妄造。 */
+    public boolean isStage3() {
+        return this.currentHealth > 0 && this.currentHealth * 10 < this.maxHealth * 3;
+    }
+
+    /** 1 临摹，2 改写，3 妄造；只由当前 HP 推导。 */
+    public int stage() {
+        if (this.currentHealth <= 0) {
+            return 1;
+        }
+        if (this.currentHealth * 10 < this.maxHealth * 3) {
+            return 3;
+        }
+        if (this.currentHealth * 10 < this.maxHealth * 6) {
+            return 2;
+        }
+        return 1;
+    }
+
+    public OldDraft.Mode mode() {
+        return this.mode;
+    }
+
+    /** 仅开发调试：战斗内强制切换模式。 */
+    public void setMode(OldDraft.Mode mode) {
+        if (mode != null) {
+            this.mode = mode;
+            this.modeStep = 0;
+            this.rollMove();
+            this.createIntent();
+        }
     }
 
     @Override
@@ -185,11 +283,25 @@ public class HeartmindMonster extends AbstractMonster {
         } else {
             say(DIALOG_INTRO);
         }
+        say(modeDialog());
+    }
+
+    private int modeDialog() {
+        switch (this.mode) {
+            case DUAN_FENG:
+                return DIALOG_DF;
+            case QIAN_FENG:
+                return DIALOG_QF;
+            case SHI_GU:
+                return DIALOG_SG;
+            default:
+                return DIALOG_WJ;
+        }
     }
 
     /** 觉醒演出开始时播放在 {@link HeartmindAwakening} 里调用，避免 render 兜底路径排 action。 */
-    public void sayAwakening() {
-        say(DIALOG_AWAKEN);
+    public void sayAwakening(int stage) {
+        say(stage >= 3 ? DIALOG_AWAKEN3 : DIALOG_AWAKEN);
     }
 
     private void say(int index) {
@@ -240,44 +352,107 @@ public class HeartmindMonster extends AbstractMonster {
 
     @Override
     protected void getMove(int num) {
-        if (!isPhase2()) {
-            OldDraft.Style style = this.draft == null ? OldDraft.Style.BALANCED : this.draft.style;
-            int turn = this.moveHistory == null ? 0 : this.moveHistory.size();
-            setStyleCycleMove(style, turn % 4);
-            return;
-        }
-
-        // 二阶段有限观察：玩家连续同类型出牌三次时，只换一次招回应
-        if (this.pendingReaction) {
-            this.pendingReaction = false;
-            this.reacted = true;
-            AbstractCard.CardType repeated = this.pendingReactionType;
-            this.pendingReactionType = null;
-            if (repeated == AbstractCard.CardType.ATTACK) {
-                setNamedMove(MOVE_WILD_GUARD, WILD_GUARD, Intent.DEFEND_BUFF);
-            } else if (repeated == AbstractCard.CardType.SKILL) {
-                setNamedMove(MOVE_FLAME, WILD_FLAME, Intent.ATTACK_DEBUFF, FLAME_DMG);
-            } else {
-                setNamedMove(MOVE_STORM, WILD_STORM, Intent.ATTACK, STORM_DMG, STORM_HITS, true);
-            }
-            return;
-        }
-
-        // 固定四回合循环：妄雨 → 残守（力量）→ 焚稿 → 断章
-        switch (this.phase2Step % 4) {
-            case 0:
-                setNamedMove(MOVE_STORM, WILD_STORM, Intent.ATTACK, STORM_DMG, STORM_HITS, true);
+        switch (this.mode) {
+            case DUAN_FENG:
+                setDuanFengMove();
                 break;
-            case 1:
-                setNamedMove(MOVE_WILD_GUARD, WILD_GUARD, Intent.DEFEND_BUFF);
+            case QIAN_FENG:
+                setQianFengMove();
                 break;
-            case 2:
-                setNamedMove(MOVE_FLAME, WILD_FLAME, Intent.ATTACK_DEBUFF, FLAME_DMG);
+            case SHI_GU:
+                setShiGuMove();
                 break;
             default:
-                setNamedMove(MOVE_FRAIL, WILD_FRAIL, Intent.ATTACK_DEBUFF, FRAIL_DMG);
+                setWangJiMove();
                 break;
         }
+    }
+
+    /** 断锋：蓄锋 → 反斩 → 守锋 → 破锋。 */
+    private void setDuanFengMove() {
+        int s = stage();
+        switch (this.modeStep % 4) {
+            case 0:
+                setNamedMove(MOVE_DF_WINDUP, DF_WINDUP, Intent.DEFEND);
+                break;
+            case 1:
+                setNamedMove(MOVE_DF_COUNTER, DF_COUNTER, Intent.ATTACK,
+                        10 + 3 * this.chengFeng + s);
+                break;
+            case 2:
+                setNamedMove(MOVE_DF_GUARD, DF_GUARD, Intent.DEFEND);
+                break;
+            default:
+                setNamedMove(MOVE_DF_BREAK, DF_BREAK, Intent.ATTACK_DEBUFF,
+                        14 + 4 * this.chengFeng + 2 * s);
+                break;
+        }
+    }
+
+    /** 千锋：护体 → 连斩 → 截势 → 破阵。 */
+    private void setQianFengMove() {
+        int s = stage();
+        switch (this.modeStep % 4) {
+            case 0:
+                setNamedMove(MOVE_QF_GUARD, QF_GUARD, Intent.DEFEND);
+                break;
+            case 1:
+                setNamedMove(MOVE_QF_SLASH, QF_SLASH, Intent.ATTACK,
+                        5 + s, 3 + s, true);
+                break;
+            case 2:
+                setNamedMove(MOVE_QF_GATHER, QF_GATHER, Intent.DEFEND_BUFF);
+                break;
+            default:
+                setNamedMove(MOVE_QF_BREAK, QF_BREAK, Intent.ATTACK_DEBUFF,
+                        12 + 4 * s + 2 * this.jieFeng);
+                break;
+        }
+    }
+
+    /** 蚀骨：蚀身 → 化劫 → 侵蚀 → 归劫。 */
+    private void setShiGuMove() {
+        int s = stage();
+        switch (this.modeStep % 4) {
+            case 0:
+                setNamedMove(MOVE_SG_ERODE, SG_ERODE, Intent.DEBUFF);
+                break;
+            case 1:
+                setNamedMove(MOVE_SG_CLEANSE, SG_CLEANSE, Intent.DEFEND);
+                break;
+            case 2:
+                setNamedMove(MOVE_SG_CORRODE, SG_CORRODE, Intent.DEFEND_BUFF);
+                break;
+            default:
+                setNamedMove(MOVE_SG_RETURN, SG_RETURN, Intent.ATTACK,
+                        10 + 3 * s + 2 * strengthAmount());
+                break;
+        }
+    }
+
+    /** 妄机：观机 → 封演 → 逆演 → 破演。 */
+    private void setWangJiMove() {
+        int s = stage();
+        switch (this.modeStep % 4) {
+            case 0:
+                setNamedMove(MOVE_WJ_OBSERVE, WJ_OBSERVE, Intent.DEFEND);
+                break;
+            case 1:
+                setNamedMove(MOVE_WJ_SEAL, WJ_SEAL, Intent.DEBUFF);
+                break;
+            case 2:
+                setNamedMove(MOVE_WJ_REVERSE, WJ_REVERSE, Intent.DEFEND_BUFF);
+                break;
+            default:
+                setNamedMove(MOVE_WJ_BREAK, WJ_BREAK, Intent.ATTACK_DEBUFF,
+                        10 + 3 * s + 2 * this.tuiYan);
+                break;
+        }
+    }
+
+    private int strengthAmount() {
+        AbstractPower p = getPower(StrengthPower.POWER_ID);
+        return p == null ? 0 : p.amount;
     }
 
     /**
@@ -373,9 +548,7 @@ public class HeartmindMonster extends AbstractMonster {
     @Override
     public void takeTurn() {
         AbstractPlayer p = AbstractDungeon.player;
-        if (isPhase2()) {
-            this.phase2Step++;
-        }
+        this.modeStep++;
         if (!this.saidKnown && !isPhase2()) {
             this.saidKnown = true;
             say(DIALOG_KNOWN);
@@ -383,56 +556,117 @@ public class HeartmindMonster extends AbstractMonster {
             this.saidPhase2 = true;
             say(DIALOG_LAST_WORD);
         }
+
+        int s = stage();
         switch (this.nextMove) {
-            case MIMIC_STRIKE:
-                addToBottom(new DamageAction(p,
-                        new DamageInfo(this, STRIKE_DMG, DamageInfo.DamageType.NORMAL),
-                        AbstractGameAction.AttackEffect.SLASH_HORIZONTAL));
+            case DF_WINDUP:
+                addToBottom(new GainBlockAction(this, this, 14 + 4 * s));
+                addChengFeng(1);
                 break;
-            case MIMIC_GUARD:
-                addToBottom(new GainBlockAction(this, this, GUARD_BLOCK));
-                break;
-            case MIMIC_WRITE:
+            case DF_COUNTER:
                 addToBottom(new DamageAction(p,
-                        new DamageInfo(this, WRITE_DMG, DamageInfo.DamageType.NORMAL),
-                        AbstractGameAction.AttackEffect.BLUNT_LIGHT));
+                        new DamageInfo(this, 10 + 3 * this.chengFeng + s,
+                                DamageInfo.DamageType.NORMAL),
+                        AbstractGameAction.AttackEffect.SLASH_HEAVY));
+                clearChengFeng();
+                break;
+            case DF_GUARD:
+                addToBottom(new GainBlockAction(this, this, 20 + 4 * s));
+                if (s >= 2) {
+                    addChengFeng(1);
+                }
+                break;
+            case DF_BREAK:
+                addToBottom(new DamageAction(p,
+                        new DamageInfo(this, 14 + 4 * this.chengFeng + 2 * s,
+                                DamageInfo.DamageType.NORMAL),
+                        AbstractGameAction.AttackEffect.SLASH_DIAGONAL));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+                halveChengFeng();
+                break;
+
+            case QF_GUARD:
+                addToBottom(new GainBlockAction(this, this, 8 + 2 * s));
+                addJieFeng(2 + s);
+                break;
+            case QF_SLASH:
+                for (int i = 0; i < 3 + s; i++) {
+                    addToBottom(new DamageAction(p,
+                            new DamageInfo(this, 5 + s, DamageInfo.DamageType.NORMAL),
+                            AbstractGameAction.AttackEffect.SLASH_DIAGONAL));
+                }
+                break;
+            case QF_GATHER:
+                addToBottom(new GainBlockAction(this, this, 8 + 2 * s));
+                addToBottom(new ApplyPowerAction(this, this, new StrengthPower(this, 1), 1));
+                addJieFeng(1);
+                break;
+            case QF_BREAK:
+                addToBottom(new DamageAction(p,
+                        new DamageInfo(this, 12 + 4 * s + 2 * this.jieFeng,
+                                DamageInfo.DamageType.NORMAL),
+                        AbstractGameAction.AttackEffect.SLASH_HEAVY));
+                addToBottom(new ApplyPowerAction(p, this,
+                        new VulnerablePower(p, 1, true), 1));
+                break;
+
+            case SG_ERODE:
+                addToBottom(new ApplyPowerAction(p, this,
+                        new BurnPower(p, 2 + s), 2 + s));
                 addToBottom(new ApplyPowerAction(p, this,
                         new WeakPower(p, 1, true), 1));
                 break;
-            case MIMIC_FLOURISH:
-                for (int i = 0; i < FLOURISH_HITS; i++) {
-                    addToBottom(new DamageAction(p,
-                            new DamageInfo(this, FLOURISH_DMG, DamageInfo.DamageType.NORMAL),
-                            AbstractGameAction.AttackEffect.SLASH_DIAGONAL));
+            case SG_CLEANSE:
+                int removed = cleanseDot(3 + s);
+                addToBottom(new GainBlockAction(this, this, 8 + 2 * s));
+                if (removed > 0) {
+                    addToBottom(new ApplyPowerAction(this, this,
+                            new StrengthPower(this, 1 + removed / 2), 1 + removed / 2));
                 }
-                break;
-            case WILD_STORM:
-                for (int i = 0; i < STORM_HITS; i++) {
-                    addToBottom(new DamageAction(p,
-                            new DamageInfo(this, STORM_DMG, DamageInfo.DamageType.NORMAL),
-                            AbstractGameAction.AttackEffect.SLASH_DIAGONAL));
-                }
-                break;
-            case WILD_FLAME:
-                addToBottom(new DamageAction(p,
-                        new DamageInfo(this, FLAME_DMG, DamageInfo.DamageType.NORMAL),
-                        AbstractGameAction.AttackEffect.FIRE));
-                addToBottom(new ApplyPowerAction(p, this,
-                        new VulnerablePower(p, 1, true), 1));
-                // 焚稿：烧掉一页，往弃牌堆塞一张「燃烧」
-                addToBottom(new MakeTempCardInDiscardAction(new Burn(), 1));
-                break;
-            case WILD_GUARD:
-                addToBottom(new GainBlockAction(this, this, WILD_BLOCK));
+                // 净化后的破绽：Boss 自身短暂易伤，玩家可以抓这个窗口
                 addToBottom(new ApplyPowerAction(this, this,
-                        new StrengthPower(this, WILD_STR), WILD_STR));
+                        new VulnerablePower(this, 2, false), 2));
                 break;
-            case WILD_FRAIL:
-                addToBottom(new DamageAction(p,
-                        new DamageInfo(this, FRAIL_DMG, DamageInfo.DamageType.NORMAL),
-                        AbstractGameAction.AttackEffect.SLASH_HEAVY));
+            case SG_CORRODE:
+                addToBottom(new ApplyPowerAction(this, this,
+                        new StrengthPower(this, 1 + s), 1 + s));
                 addToBottom(new ApplyPowerAction(p, this,
-                        new FrailPower(p, FRAIL_AMT, true), FRAIL_AMT));
+                        new WeakPower(p, 1 + s, true), 1 + s));
+                break;
+            case SG_RETURN:
+                addToBottom(new DamageAction(p,
+                        new DamageInfo(this, 10 + 3 * s + 2 * strengthAmount(),
+                                DamageInfo.DamageType.NORMAL),
+                        AbstractGameAction.AttackEffect.FIRE));
+                break;
+
+            case WJ_OBSERVE:
+                addToBottom(new GainBlockAction(this, this, 8 + 2 * s));
+                addTuiYan(1 + s);
+                break;
+            case WJ_SEAL:
+                addToBottom(new GainBlockAction(this, this, 6));
+                sealCurrentEngine(p);
+                addTuiYan(1);
+                break;
+            case WJ_REVERSE:
+                int copiedBlock = Math.min(12,
+                        Math.max(0, p.currentBlock / 2));
+                addToBottom(new GainBlockAction(this, this, 6 + copiedBlock));
+                if (strengthAmountOf(p) > 0) {
+                    addToBottom(new ApplyPowerAction(this, this,
+                            new StrengthPower(this, 1), 1));
+                }
+                addTuiYan(1);
+                break;
+            case WJ_BREAK:
+                addToBottom(new DamageAction(p,
+                        new DamageInfo(this, 10 + 3 * s + 2 * this.tuiYan,
+                                DamageInfo.DamageType.NORMAL),
+                        AbstractGameAction.AttackEffect.SLASH_HEAVY));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+                this.tuiYan /= 2;
+                syncTuiYan();
                 break;
             default:
                 break;
@@ -446,71 +680,219 @@ public class HeartmindMonster extends AbstractMonster {
         addToBottom(new com.megacrit.cardcrawl.actions.common.RollMoveAction(this));
     }
 
+    private int strengthAmountOf(AbstractCreature creature) {
+        AbstractPower p = creature.getPower(StrengthPower.POWER_ID);
+        return p == null ? 0 : p.amount;
+    }
+
+    /** 蚀骨：只净化有限层，DoT 仍然有效；返回实际净化层数。 */
+    private int cleanseDot(int budget) {
+        int removed = drainPower(ExposurePower.POWER_ID, budget);
+        removed += drainPower(BurnPower.POWER_ID, budget - removed);
+        return removed;
+    }
+
+    private int drainPower(String id, int max) {
+        if (max <= 0) {
+            return 0;
+        }
+        AbstractPower p = getPower(id);
+        if (p == null || p.amount <= 0) {
+            return 0;
+        }
+        int take = Math.min(p.amount, max);
+        p.amount -= take;
+        if (p.amount <= 0) {
+            this.powers.remove(p);
+        } else {
+            p.updateDescription();
+        }
+        return take;
+    }
+
+    /** 妄机封演：只针对玩家当前最主要的出牌类型，不做永久封锁。 */
+    private void sealCurrentEngine(AbstractPlayer p) {
+        if (this.attackPlays >= this.skillPlays && this.attackPlays >= this.powerPlays) {
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
+        } else if (this.skillPlays >= this.powerPlays) {
+            addToBottom(new ApplyPowerAction(p, this, new FrailPower(p, 2, true), 2));
+        } else {
+            addToBottom(new ApplyPowerAction(this, this, new StrengthPower(this, 2), 2));
+        }
+    }
+
+    private void addChengFeng(int amount) {
+        this.chengFeng = Math.min(10, this.chengFeng + amount);
+        syncChengFeng();
+    }
+
+    private void clearChengFeng() {
+        this.chengFeng = 0;
+        syncChengFeng();
+    }
+
+    private void halveChengFeng() {
+        this.chengFeng /= 2;
+        syncChengFeng();
+    }
+
+    private void syncChengFeng() {
+        AbstractPower p = getPower(ChengFengPower.POWER_ID);
+        if (this.chengFeng <= 0) {
+            if (p != null) {
+                this.powers.remove(p);
+            }
+        } else if (p instanceof ChengFengPower) {
+            p.amount = this.chengFeng;
+            p.updateDescription();
+        } else {
+            addPower(new ChengFengPower(this, this.chengFeng));
+        }
+    }
+
+    private void addJieFeng(int amount) {
+        this.jieFeng = Math.min(10, this.jieFeng + amount);
+        syncJieFeng();
+    }
+
+    private void addTuiYan(int amount) {
+        this.tuiYan = Math.min(20, this.tuiYan + amount);
+        syncTuiYan();
+    }
+
+    private void syncJieFeng() {
+        AbstractPower p = getPower(JieFengPower.POWER_ID);
+        if (this.jieFeng <= 0) {
+            if (p != null) {
+                this.powers.remove(p);
+            }
+        } else if (p instanceof JieFengPower) {
+            p.amount = this.jieFeng;
+            p.updateDescription();
+        } else {
+            addPower(new JieFengPower(this, this.jieFeng));
+        }
+    }
+
+    private void syncTuiYan() {
+        AbstractPower p = getPower(TuiYanPower.POWER_ID);
+        if (this.tuiYan <= 0) {
+            if (p != null) {
+                this.powers.remove(p);
+            }
+        } else if (p instanceof TuiYanPower) {
+            p.amount = this.tuiYan;
+            p.updateDescription();
+        } else {
+            addPower(new TuiYanPower(this, this.tuiYan));
+        }
+    }
+
     private void addToBottom(AbstractGameAction action) {
         AbstractDungeon.actionManager.addToBottom(action);
     }
 
     @Override
     public void damage(DamageInfo info) {
-        super.damage(info);
-        if (!this.awakened && !this.isDying && !this.isDead
-                && this.currentHealth > 0 && isPhase2()) {
-            this.awakened = true;
-            AbstractDungeon.actionManager.addToBottom(new HeartmindAwakening(this));
+        boolean playerHit = info != null && info.owner == AbstractDungeon.player
+                && info.type != DamageInfo.DamageType.THORNS;
+
+        // 千锋：每一层截锋挡下一次直接攻击的一部分伤害；耗尽后进入破绽
+        if (playerHit && this.mode == OldDraft.Mode.QIAN_FENG && this.jieFeng > 0) {
+            int reduce = 3 + stage();
+            info.output = Math.max(0, info.output - reduce);
+            this.jieFeng--;
+            syncJieFeng();
+            if (this.jieFeng == 0) {
+                addPower(new VulnerablePower(this, 2, false));
+            }
         }
+
+        super.damage(info);
+
+        // 断锋：高额单次攻击转化为承锋
+        if (playerHit && this.mode == OldDraft.Mode.DUAN_FENG) {
+            int actual = Math.max(0, this.lastDamageTaken);
+            int threshold = Math.max(15, 25 - 5 * (stage() - 1));
+            if (actual >= threshold) {
+                addChengFeng(1 + Math.min(2, (actual - threshold) / 20));
+            }
+        }
+        checkAwakening();
     }
 
     @Override
     public void update() {
         super.update();
         // 兜底：毒/灼烧等不走 damage() 的最大生命扣减也能触发觉醒
-        if (!this.awakened && !this.isDying && !this.isDead
-                && this.currentHealth > 0 && isPhase2()) {
+        checkAwakening();
+    }
+
+    private void checkAwakening() {
+        if (this.isDying || this.isDead || this.currentHealth <= 0) {
+            return;
+        }
+        if (!this.awakened && isPhase2()) {
             this.awakened = true;
-            AbstractDungeon.actionManager.addToBottom(new HeartmindAwakening(this));
+            AbstractDungeon.actionManager.addToBottom(new HeartmindAwakening(this, 2));
+        }
+        if (this.awakened && !this.awakened3 && isStage3()) {
+            this.awakened3 = true;
+            AbstractDungeon.actionManager.addToBottom(new HeartmindAwakening(this, 3));
         }
     }
 
     /** 觉醒动作开始：换装/换景/火焰；视觉只做一次。 */
-    public void beginAwakening() {
-        if (this.phase2Visual) {
-            return;
+    public void beginAwakening(int stage) {
+        if (stage >= 2 && !this.phase2Visual) {
+            this.phase2Visual = true;
+            if (this.colorImg != null) {
+                this.img = this.colorImg;
+            }
+            AbstractDungeon.effectList.add(new GiantFireEffect());
         }
-        this.phase2Visual = true;
-        if (this.colorImg != null) {
-            this.img = this.colorImg;
+        if (stage >= 3 && !this.phase2Visual) {
+            this.phase2Visual = true;
+            if (this.colorImg != null) {
+                this.img = this.colorImg;
+            }
+            AbstractDungeon.effectList.add(new GiantFireEffect());
         }
-        AbstractDungeon.effectList.add(new GiantFireEffect());
+        if (stage >= 3 && !this.phase3Visual) {
+            this.phase3Visual = true;
+            AbstractDungeon.effectList.add(new GiantFireEffect());
+        }
     }
 
-    /** 觉醒动作结束：重掷二阶段意图，让玩家看到正确的下一步。 */
-    public void finishAwakening() {
-        if (isPhase2() && !this.isDying && !this.isDead) {
+    /** 觉醒动作结束：重掷意图，让玩家看到正确的下一步。 */
+    public void finishAwakening(int stage) {
+        if (!this.isDying && !this.isDead) {
             // 觉醒的可见加压：不是隐藏成长，力量会直接显示在 Buff 栏。
             // 立即加，保证接下来 createIntent 显示的就是加成后的伤害。
-            this.addPower(new StrengthPower(this, AWAKEN_STR));
+            int gain = stage >= 3 ? AWAKEN3_STR : AWAKEN_STR;
+            this.addPower(new StrengthPower(this, gain));
             this.rollMove();
             this.createIntent();
         }
     }
 
     private void onPlayerCard(AbstractCard card) {
-        if (!isPhase2() || card == null) {
+        if (card == null) {
             return;
         }
-        if (card.type == this.lastPlayerType) {
-            this.playerRepeat = Math.min(3, this.playerRepeat + 1);
-        } else {
-            this.lastPlayerType = card.type;
-            this.playerRepeat = 1;
+        if (card.type == AbstractCard.CardType.ATTACK) {
+            this.attackPlays = Math.min(999, this.attackPlays + 1);
+        } else if (card.type == AbstractCard.CardType.SKILL) {
+            this.skillPlays = Math.min(999, this.skillPlays + 1);
+        } else if (card.type == AbstractCard.CardType.POWER) {
+            this.powerPlays = Math.min(999, this.powerPlays + 1);
         }
-        if (this.playerRepeat >= 3 && !this.reacted && !this.pendingReaction) {
-            this.pendingReaction = true;
-            this.pendingReactionType = this.lastPlayerType;
-            if (!this.saidRepeat) {
-                this.saidRepeat = true;
-                say(DIALOG_REPEAT);
-            }
+        if (this.mode == OldDraft.Mode.WANG_JI) {
+            addTuiYan(card.type == AbstractCard.CardType.POWER ? 2 : 1);
+        }
+        if (!this.saidRepeat && this.attackPlays + this.skillPlays + this.powerPlays >= 8) {
+            this.saidRepeat = true;
+            say(DIALOG_REPEAT);
         }
     }
 
@@ -547,7 +929,7 @@ public class HeartmindMonster extends AbstractMonster {
             float w = this.img.getWidth() * Settings.scale;
             float h = this.img.getHeight() * Settings.scale;
             sb.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-            sb.setColor(1.0F, 0.42F, 0.10F, 0.45F);
+            sb.setColor(1.0F, 0.42F, 0.10F, this.phase3Visual ? 0.62F : 0.45F);
             sb.draw(this.img, this.drawX - w / 2.0F + this.animX,
                     this.drawY + this.animY, w, h);
             sb.setColor(Color.WHITE);
@@ -557,12 +939,16 @@ public class HeartmindMonster extends AbstractMonster {
         }
     }
 
-    /** 视觉换图 + 一次火焰爆发；只在真实渲染时发生，求解器沙盒不受影响。 */
+    /** 视觉换图 + 火焰爆发；只在真实渲染时发生，求解器沙盒不受影响。 */
     private void ensurePhaseVisual() {
-        if (this.phase2Visual || !isPhase2() || this.isDying || this.isDead) {
+        if (this.isDying || this.isDead || !isPhase2()) {
             return;
         }
-        beginAwakening();
+        if (isStage3() && !this.phase3Visual) {
+            beginAwakening(3);
+        } else if (!this.phase2Visual) {
+            beginAwakening(2);
+        }
     }
 
     private void spawnFire() {
@@ -571,9 +957,10 @@ public class HeartmindMonster extends AbstractMonster {
         if (this.fireTimer > 0.0F) {
             return;
         }
-        this.fireTimer = 0.075F;
+        this.fireTimer = this.phase3Visual ? 0.045F : 0.075F;
         float baseY = this.drawY + 10.0F * Settings.scale;
-        for (int i = 0; i < 2; i++) {
+        int count = this.phase3Visual ? 4 : 2;
+        for (int i = 0; i < count; i++) {
             float x = this.drawX + MathUtils.random(-80.0F, 80.0F) * Settings.scale;
             float y = baseY + MathUtils.random(0.0F, 70.0F) * Settings.scale;
             AbstractDungeon.effectList.add(new FlameParticleEffect(x, y));
