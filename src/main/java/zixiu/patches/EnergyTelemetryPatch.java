@@ -14,6 +14,7 @@ public class EnergyTelemetryPatch {
         if (__instance instanceof zixiu.character.ZixiuCharacter
                 && __instance == AbstractDungeon.player) {
             zixiu.boss.OldDraftTracker.LIVE.recordEnergyGained(amount);
+            zixiu.boss.HeartmindMonster.notifyEngineEnergy(amount);
         }
     }
 }

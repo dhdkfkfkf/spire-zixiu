@@ -14,6 +14,7 @@ public class BlockTelemetryPatch {
         if (__instance instanceof zixiu.character.ZixiuCharacter
                 && __instance == AbstractDungeon.player) {
             zixiu.boss.OldDraftTracker.LIVE.recordBlockGained(amount);
+            zixiu.boss.HeartmindMonster.notifyEngineBlock(amount);
         }
     }
 }

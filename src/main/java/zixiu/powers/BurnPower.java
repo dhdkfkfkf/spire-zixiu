@@ -46,6 +46,9 @@ public class BurnPower extends AbstractPower {
         if (AbstractDungeon.player instanceof zixiu.character.ZixiuCharacter
                 && this.owner != AbstractDungeon.player) {
             zixiu.boss.OldDraftTracker.LIVE.recordDotDamage(this.amount);
+            if (this.owner instanceof zixiu.boss.HeartmindMonster) {
+                ((zixiu.boss.HeartmindMonster) this.owner).onDotDamage(this.amount);
+            }
         }
         // 回合结束烧掉一层（伤害按扣减前的层数结算）
         this.amount--;

@@ -72,6 +72,12 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 3. 复制 jar 到工作区、改 `changeNote`，双击 `upload.cmd`。
 4. `git tag v<版本> && git push --tags`，在 GitHub Release 附上 `mod/zixiu.jar` 和更新说明。
 
+## 1.3.0 更新说明（changeNote）
+
+```
+1.3.0：心魔四套模式加入实际削攻与反制——断锋的承锋压低后续单次伤害并强制反斩；千锋的截锋被打掉会积累锋势，锋势满后虚弱并破阵；蚀骨的灼烧/曝光积累劫，劫满强制归劫，化劫给虚弱；妄机按战斗内能量/抽牌/格挡/成长引擎施加虚弱、虚弱或抽牌减少。觉醒阈值 60%/30%。本次未做实机平衡测试。
+```
+
 ## 1.2.0 更新说明（changeNote）
 
 ```
@@ -155,7 +161,7 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 选角背景、战斗立绘、死亡图、四张通关分镜（一张背景 + 三格画面）。
 
 ■ 状态
-1.2.0，心魔四套针对模式与 60%/30% 两次半血觉醒；战斗验证初步完成，数值仍在调整。欢迎反馈。
+1.3.0，心魔四套模式与削攻反制；战斗验证初步完成，数值仍在调整。欢迎反馈。
 
 适配游戏版本 12-18-2022（最终版），需要 ModTheSpire / BaseMod / StSLib。
 ```

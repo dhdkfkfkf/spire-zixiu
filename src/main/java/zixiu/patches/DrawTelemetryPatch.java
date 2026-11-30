@@ -18,6 +18,7 @@ public class DrawTelemetryPatch {
         if (__instance instanceof zixiu.character.ZixiuCharacter
                 && __instance == AbstractDungeon.player) {
             zixiu.boss.OldDraftTracker.LIVE.recordCardsDrawn(amount);
+            zixiu.boss.HeartmindMonster.notifyEngineDraw(amount);
         }
     }
 }

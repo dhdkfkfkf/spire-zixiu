@@ -26,6 +26,7 @@ import com.megacrit.cardcrawl.localization.CardStrings;
 import com.megacrit.cardcrawl.localization.MonsterStrings;
 import com.megacrit.cardcrawl.monsters.AbstractMonster;
 import com.megacrit.cardcrawl.powers.AbstractPower;
+import com.megacrit.cardcrawl.powers.DrawReductionPower;
 import com.megacrit.cardcrawl.powers.FrailPower;
 import com.megacrit.cardcrawl.powers.StrengthPower;
 import com.megacrit.cardcrawl.powers.VulnerablePower;
@@ -37,8 +38,13 @@ import zixiu.ZixiuMod;
 import zixiu.powers.BurnPower;
 import zixiu.powers.ChengFengPower;
 import zixiu.powers.ExposurePower;
+import zixiu.powers.FengShiPower;
+import zixiu.powers.HuaJiePower;
 import zixiu.powers.JieFengPower;
 import zixiu.powers.TuiYanPower;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 心魔·旧我：砚秋终局的专属 Boss（Act 4 替换原版心脏）。
@@ -184,9 +190,21 @@ public class HeartmindMonster extends AbstractMonster {
     private int chengFeng;
     private int jieFeng;
     private int tuiYan;
+    private int fengShi;
+    private int jie;
     private int attackPlays;
     private int skillPlays;
     private int powerPlays;
+
+    /** 战斗内引擎识别；模式为妄机时使用。 */
+    private int engineEnergy;
+    private int engineDraw;
+    private int engineBlock;
+    private int engineGrowth;
+    private final Map<String, Integer> fightCards = new HashMap<String, Integer>();
+
+    /** 被动削攻每回合只触发一次。 */
+    private boolean passiveWeakUsed;
 
     /** MonsterStrings 在 Boss 实例构造时读取，避免类初始化早于本地化加载。 */
     private final String[] moves;
@@ -371,6 +389,11 @@ public class HeartmindMonster extends AbstractMonster {
     /** 断锋：蓄锋 → 反斩 → 守锋 → 破锋。 */
     private void setDuanFengMove() {
         int s = stage();
+        if (this.chengFeng >= 4 && this.modeStep % 4 != 1) {
+            setNamedMove(MOVE_DF_COUNTER, DF_COUNTER, Intent.ATTACK,
+                    10 + 3 * this.chengFeng + s);
+            return;
+        }
         switch (this.modeStep % 4) {
             case 0:
                 setNamedMove(MOVE_DF_WINDUP, DF_WINDUP, Intent.DEFEND);
@@ -392,6 +415,11 @@ public class HeartmindMonster extends AbstractMonster {
     /** 千锋：护体 → 连斩 → 截势 → 破阵。 */
     private void setQianFengMove() {
         int s = stage();
+        if (this.fengShi >= 4 && this.modeStep % 4 != 3) {
+            setNamedMove(MOVE_QF_BREAK, QF_BREAK, Intent.ATTACK_DEBUFF,
+                    8 + 3 * this.fengShi + s);
+            return;
+        }
         switch (this.modeStep % 4) {
             case 0:
                 setNamedMove(MOVE_QF_GUARD, QF_GUARD, Intent.DEFEND);
@@ -405,7 +433,7 @@ public class HeartmindMonster extends AbstractMonster {
                 break;
             default:
                 setNamedMove(MOVE_QF_BREAK, QF_BREAK, Intent.ATTACK_DEBUFF,
-                        12 + 4 * s + 2 * this.jieFeng);
+                        8 + 3 * this.fengShi + s);
                 break;
         }
     }
@@ -413,6 +441,11 @@ public class HeartmindMonster extends AbstractMonster {
     /** 蚀骨：蚀身 → 化劫 → 侵蚀 → 归劫。 */
     private void setShiGuMove() {
         int s = stage();
+        if (this.jie >= 6 && this.modeStep % 4 != 3) {
+            setNamedMove(MOVE_SG_RETURN, SG_RETURN, Intent.ATTACK,
+                    10 + 3 * s + 2 * this.jie + strengthAmount());
+            return;
+        }
         switch (this.modeStep % 4) {
             case 0:
                 setNamedMove(MOVE_SG_ERODE, SG_ERODE, Intent.DEBUFF);
@@ -433,6 +466,11 @@ public class HeartmindMonster extends AbstractMonster {
     /** 妄机：观机 → 封演 → 逆演 → 破演。 */
     private void setWangJiMove() {
         int s = stage();
+        if (this.tuiYan >= 12 && this.modeStep % 4 != 3) {
+            setNamedMove(MOVE_WJ_BREAK, WJ_BREAK, Intent.ATTACK_DEBUFF,
+                    10 + 3 * s + 2 * this.tuiYan);
+            return;
+        }
         switch (this.modeStep % 4) {
             case 0:
                 setNamedMove(MOVE_WJ_OBSERVE, WJ_OBSERVE, Intent.DEFEND);
@@ -549,6 +587,7 @@ public class HeartmindMonster extends AbstractMonster {
     public void takeTurn() {
         AbstractPlayer p = AbstractDungeon.player;
         this.modeStep++;
+        this.passiveWeakUsed = false;
         if (!this.saidKnown && !isPhase2()) {
             this.saidKnown = true;
             say(DIALOG_KNOWN);
@@ -568,6 +607,7 @@ public class HeartmindMonster extends AbstractMonster {
                         new DamageInfo(this, 10 + 3 * this.chengFeng + s,
                                 DamageInfo.DamageType.NORMAL),
                         AbstractGameAction.AttackEffect.SLASH_HEAVY));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
                 clearChengFeng();
                 break;
             case DF_GUARD:
@@ -581,7 +621,7 @@ public class HeartmindMonster extends AbstractMonster {
                         new DamageInfo(this, 14 + 4 * this.chengFeng + 2 * s,
                                 DamageInfo.DamageType.NORMAL),
                         AbstractGameAction.AttackEffect.SLASH_DIAGONAL));
-                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
                 halveChengFeng();
                 break;
 
@@ -603,11 +643,12 @@ public class HeartmindMonster extends AbstractMonster {
                 break;
             case QF_BREAK:
                 addToBottom(new DamageAction(p,
-                        new DamageInfo(this, 12 + 4 * s + 2 * this.jieFeng,
+                        new DamageInfo(this, 8 + 3 * this.fengShi + s,
                                 DamageInfo.DamageType.NORMAL),
                         AbstractGameAction.AttackEffect.SLASH_HEAVY));
-                addToBottom(new ApplyPowerAction(p, this,
-                        new VulnerablePower(p, 1, true), 1));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
+                this.fengShi = 0;
+                syncFengShi();
                 break;
 
             case SG_ERODE:
@@ -622,10 +663,13 @@ public class HeartmindMonster extends AbstractMonster {
                 if (removed > 0) {
                     addToBottom(new ApplyPowerAction(this, this,
                             new StrengthPower(this, 1 + removed / 2), 1 + removed / 2));
+                    this.jie = Math.max(0, this.jie - (removed + 1) / 2);
+                    syncJie();
                 }
                 // 净化后的破绽：Boss 自身短暂易伤，玩家可以抓这个窗口
                 addToBottom(new ApplyPowerAction(this, this,
                         new VulnerablePower(this, 2, false), 2));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
                 break;
             case SG_CORRODE:
                 addToBottom(new ApplyPowerAction(this, this,
@@ -635,9 +679,12 @@ public class HeartmindMonster extends AbstractMonster {
                 break;
             case SG_RETURN:
                 addToBottom(new DamageAction(p,
-                        new DamageInfo(this, 10 + 3 * s + 2 * strengthAmount(),
+                        new DamageInfo(this, 10 + 3 * s + 2 * this.jie + strengthAmount(),
                                 DamageInfo.DamageType.NORMAL),
                         AbstractGameAction.AttackEffect.FIRE));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
+                this.jie /= 2;
+                syncJie();
                 break;
 
             case WJ_OBSERVE:
@@ -664,7 +711,11 @@ public class HeartmindMonster extends AbstractMonster {
                         new DamageInfo(this, 10 + 3 * s + 2 * this.tuiYan,
                                 DamageInfo.DamageType.NORMAL),
                         AbstractGameAction.AttackEffect.SLASH_HEAVY));
-                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+                addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
+                if (this.engineDraw >= Math.max(this.engineEnergy, this.engineGrowth)
+                        && this.engineDraw > 0) {
+                    addToBottom(new ApplyPowerAction(p, this, new DrawReductionPower(p, 1), 1));
+                }
                 this.tuiYan /= 2;
                 syncTuiYan();
                 break;
@@ -710,14 +761,27 @@ public class HeartmindMonster extends AbstractMonster {
         return take;
     }
 
-    /** 妄机封演：只针对玩家当前最主要的出牌类型，不做永久封锁。 */
+    /** 妄机封演：按战斗内最主要的引擎类型压制，不做永久封锁。 */
     private void sealCurrentEngine(AbstractPlayer p) {
-        if (this.attackPlays >= this.skillPlays && this.attackPlays >= this.powerPlays) {
+        int max = Math.max(Math.max(this.engineEnergy, this.engineDraw),
+                Math.max(this.engineBlock, this.engineGrowth));
+        if (max <= 0) {
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+            return;
+        }
+        if (this.engineDraw == max) {
+            // 抽牌循环：下回合少抽 1 张，并压低攻击
+            addToBottom(new ApplyPowerAction(p, this, new DrawReductionPower(p, 1), 1));
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
+        } else if (this.engineEnergy == max) {
             addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 2, true), 2));
-        } else if (this.skillPlays >= this.powerPlays) {
+        } else if (this.engineBlock == max) {
             addToBottom(new ApplyPowerAction(p, this, new FrailPower(p, 2, true), 2));
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
         } else {
+            // 成长引擎：Boss 跟上成长，同时压低玩家攻击
             addToBottom(new ApplyPowerAction(this, this, new StrengthPower(this, 2), 2));
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, 1, true), 1));
         }
     }
 
@@ -788,6 +852,111 @@ public class HeartmindMonster extends AbstractMonster {
         }
     }
 
+    private void syncFengShi() {
+        AbstractPower p = getPower(FengShiPower.POWER_ID);
+        if (this.fengShi <= 0) {
+            if (p != null) {
+                this.powers.remove(p);
+            }
+        } else if (p instanceof FengShiPower) {
+            p.amount = this.fengShi;
+            p.updateDescription();
+        } else {
+            addPower(new FengShiPower(this, this.fengShi));
+        }
+    }
+
+    private void syncJie() {
+        AbstractPower p = getPower(HuaJiePower.POWER_ID);
+        if (this.jie <= 0) {
+            if (p != null) {
+                this.powers.remove(p);
+            }
+        } else if (p instanceof HuaJiePower) {
+            p.amount = this.jie;
+            p.updateDescription();
+        } else {
+            addPower(new HuaJiePower(this, this.jie));
+        }
+    }
+
+    private void addJie(int amount) {
+        this.jie = Math.min(20, this.jie + amount);
+        syncJie();
+    }
+
+    /** 蚀骨：Boss 承受的持续伤害会积累劫。 */
+    public void onDotDamage(int amount) {
+        if (this.mode == OldDraft.Mode.SHI_GU && amount > 0) {
+            addJie(1 + Math.min(2, amount / 5));
+        }
+    }
+
+    /** 被动削攻：每个 Boss 回合最多一次，避免连续大伤害无限叠虚弱。 */
+    private void applyPassiveWeak(int turns) {
+        if (this.passiveWeakUsed) {
+            return;
+        }
+        this.passiveWeakUsed = true;
+        AbstractPlayer p = AbstractDungeon.player;
+        if (p != null) {
+            addToBottom(new ApplyPowerAction(p, this, new WeakPower(p, turns, true), turns));
+        }
+    }
+
+    /** 妄机的战斗内引擎回调；只在该模式下积累。 */
+    public static void notifyEngineEnergy(int amount) {
+        for (HeartmindMonster boss : activeBosses()) {
+            boss.onEngineEnergy(amount);
+        }
+    }
+
+    public static void notifyEngineDraw(int amount) {
+        for (HeartmindMonster boss : activeBosses()) {
+            boss.onEngineDraw(amount);
+        }
+    }
+
+    public static void notifyEngineBlock(int amount) {
+        for (HeartmindMonster boss : activeBosses()) {
+            boss.onEngineBlock(amount);
+        }
+    }
+
+    private void onEngineEnergy(int amount) {
+        if (this.mode == OldDraft.Mode.WANG_JI && amount > 0) {
+            this.engineEnergy = Math.min(9999, this.engineEnergy + amount);
+            addTuiYan(Math.max(1, amount / 2));
+        }
+    }
+
+    private void onEngineDraw(int amount) {
+        if (this.mode == OldDraft.Mode.WANG_JI && amount > 0) {
+            this.engineDraw = Math.min(9999, this.engineDraw + amount);
+            addTuiYan(Math.max(1, amount / 3));
+        }
+    }
+
+    private void onEngineBlock(int amount) {
+        if (this.mode == OldDraft.Mode.WANG_JI && amount > 0) {
+            this.engineBlock = Math.min(9999, this.engineBlock + amount);
+            addTuiYan(amount / 10);
+        }
+    }
+
+    private static java.util.List<HeartmindMonster> activeBosses() {
+        java.util.List<HeartmindMonster> result = new java.util.ArrayList<HeartmindMonster>();
+        if (AbstractDungeon.getMonsters() == null) {
+            return result;
+        }
+        for (AbstractMonster monster : AbstractDungeon.getMonsters().monsters) {
+            if (monster instanceof HeartmindMonster) {
+                result.add((HeartmindMonster) monster);
+            }
+        }
+        return result;
+    }
+
     private void addToBottom(AbstractGameAction action) {
         AbstractDungeon.actionManager.addToBottom(action);
     }
@@ -797,12 +966,22 @@ public class HeartmindMonster extends AbstractMonster {
         boolean playerHit = info != null && info.owner == AbstractDungeon.player
                 && info.type != DamageInfo.DamageType.THORNS;
 
+        // 断锋：承锋本身会压低后续单次攻击，玩家不能无成本连续爆发
+        if (playerHit && this.mode == OldDraft.Mode.DUAN_FENG && this.chengFeng > 0) {
+            info.output = Math.max(0, info.output - Math.min(15, this.chengFeng * 2));
+        }
+
         // 千锋：每一层截锋挡下一次直接攻击的一部分伤害；耗尽后进入破绽
         if (playerHit && this.mode == OldDraft.Mode.QIAN_FENG && this.jieFeng > 0) {
             int reduce = 3 + stage();
             info.output = Math.max(0, info.output - reduce);
             this.jieFeng--;
             syncJieFeng();
+            this.fengShi = Math.min(20, this.fengShi + 1);
+            syncFengShi();
+            if (this.fengShi >= 4) {
+                applyPassiveWeak(2);
+            }
             if (this.jieFeng == 0) {
                 addPower(new VulnerablePower(this, 2, false));
             }
@@ -816,6 +995,7 @@ public class HeartmindMonster extends AbstractMonster {
             int threshold = Math.max(15, 25 - 5 * (stage() - 1));
             if (actual >= threshold) {
                 addChengFeng(1 + Math.min(2, (actual - threshold) / 20));
+                applyPassiveWeak(2);
             }
         }
         checkAwakening();
@@ -888,7 +1068,19 @@ public class HeartmindMonster extends AbstractMonster {
             this.powerPlays = Math.min(999, this.powerPlays + 1);
         }
         if (this.mode == OldDraft.Mode.WANG_JI) {
-            addTuiYan(card.type == AbstractCard.CardType.POWER ? 2 : 1);
+            if (card.cardID != null) {
+                Integer old = this.fightCards.get(card.cardID);
+                if (old != null) {
+                    this.engineGrowth = Math.min(9999, this.engineGrowth + 1);
+                    addTuiYan(1);
+                }
+                this.fightCards.put(card.cardID,
+                        Integer.valueOf(old == null ? 1 : old.intValue() + 1));
+            }
+            if (card.type == AbstractCard.CardType.POWER) {
+                this.engineGrowth = Math.min(9999, this.engineGrowth + 2);
+                addTuiYan(2);
+            }
         }
         if (!this.saidRepeat && this.attackPlays + this.skillPlays + this.powerPlays >= 8) {
             this.saidRepeat = true;

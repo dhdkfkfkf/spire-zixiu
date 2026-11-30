@@ -74,6 +74,9 @@ public class ExposurePower extends AbstractPower {
                 target, AbstractDungeon.player, new ExposurePower(target, amount), amount));
         if (AbstractDungeon.player instanceof zixiu.character.ZixiuCharacter) {
             zixiu.boss.OldDraftTracker.LIVE.recordExposure();
+            if (target instanceof zixiu.boss.HeartmindMonster) {
+                ((zixiu.boss.HeartmindMonster) target).onDotDamage(amount);
+            }
         }
         if (AbstractDungeon.player != null) {
             AbstractPower flourish = AbstractDungeon.player.getPower(FlourishPower.POWER_ID);
