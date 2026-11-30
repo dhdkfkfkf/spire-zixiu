@@ -53,6 +53,9 @@ public class CardPlayHook implements OnCardUseSubscriber {
             int chain = FusionTracker.recordWord(ZixiuLexicon.partsOf(glyph), glyph);
             ChainPower.sync();
             if (chain > 0) {
+                if (player instanceof zixiu.character.ZixiuCharacter) {
+                    zixiu.boss.OldDraftTracker.LIVE.recordChain();
+                }
                 applyChainDamage(player, chain);
                 zixiu.powers.MiaoPower.onChain(player, chain);
                 AbstractDungeon.effectList.add(new zixiu.vfx.ChainEffect(
@@ -61,6 +64,12 @@ public class CardPlayHook implements OnCardUseSubscriber {
             }
         }
         RelicHooks.onCardPlayed(player, card);
+        // 旧稿：整局出牌习惯（求解器沙盒由 PilotStatics 镜像）
+        if (player instanceof zixiu.character.ZixiuCharacter) {
+            zixiu.boss.OldDraftTracker.LIVE.recordCard(card);
+        }
+        // 心魔二阶段：有限观察玩家是否重复同一类型
+        zixiu.boss.HeartmindMonster.notifyPlayerCard(card);
         // 九字真言·言灵：集齐后每张牌按组成单位数轮转并触发一次
         YanlingPower.onCardPlayed(player, card);
         // 言灵「在」：上一轮给的减费在这里结算（牌已付费，返还 1 点）

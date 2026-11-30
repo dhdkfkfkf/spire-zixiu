@@ -2,6 +2,7 @@ package zixiu.compat;
 
 import com.megacrit.cardcrawl.cards.AbstractCard;
 import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
+import zixiu.boss.OldDraftTracker;
 import zixiu.core.FusionTracker;
 import zixiu.lexicon.Component;
 import zixiu.powers.TaPower;
@@ -43,13 +44,16 @@ public final class PilotStatics {
     public final boolean taWindowOpen;
     public final int yanlingIndex;
     public final boolean yanlingDiscountPending;
+    /** 心魔「旧稿」：整局出牌/合拆习惯。沙盒里会继续累加，出沙盒必须还原。 */
+    public final OldDraftTracker oldDraft;
 
     private PilotStatics(int splitsThisTurn, int fusionsThisTurn, int fusionsThisCombat,
                          int fusionMode, int chain,
                          Set<Component> lastWordParts, String lastWordGlyph,
                          Set<AbstractCard> fresh,
                          boolean taWindowOpen, int yanlingIndex,
-                         boolean yanlingDiscountPending) {
+                         boolean yanlingDiscountPending,
+                         OldDraftTracker oldDraft) {
         this.splitsThisTurn = splitsThisTurn;
         this.fusionsThisTurn = fusionsThisTurn;
         this.fusionsThisCombat = fusionsThisCombat;
@@ -61,6 +65,7 @@ public final class PilotStatics {
         this.taWindowOpen = taWindowOpen;
         this.yanlingIndex = yanlingIndex;
         this.yanlingDiscountPending = yanlingDiscountPending;
+        this.oldDraft = oldDraft;
     }
 
     public static PilotStatics capture() {
@@ -80,7 +85,8 @@ public final class PilotStatics {
                 fresh,
                 TaPower.windowOpen(),
                 YanlingPower.index(AbstractDungeon.player),
-                YanlingPower.discountPending());
+                YanlingPower.discountPending(),
+                OldDraftTracker.LIVE.copy());
     }
 
     /** 把快照写回当前世界。 */
@@ -91,6 +97,9 @@ public final class PilotStatics {
         zixiu.core.ZixiuConfig.setFusionMode(fusionMode);
         TaPower.setWindowOpen(taWindowOpen);
         YanlingPower.setDiscountPending(yanlingDiscountPending);
+        if (oldDraft != null) {
+            OldDraftTracker.LIVE.copyFrom(oldDraft);
+        }
         if (yanlingIndex > 0) {
             YanlingPower.setIndex(AbstractDungeon.player, yanlingIndex);
         }

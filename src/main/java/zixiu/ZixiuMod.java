@@ -156,6 +156,8 @@ public class ZixiuMod implements
         BaseMod.subscribe(new FusionPreview());
         BaseMod.subscribe(new zixiu.ui.ZixiuLibrary());
         BaseMod.subscribe(new zixiu.ui.CharSelectRulesButton());
+        BaseMod.subscribe(new zixiu.ui.BossChoiceButton());
+        BaseMod.subscribe(new zixiu.boss.ZixiuDebugHotkeys());
         BaseMod.subscribe(new zixiu.ui.FusionGlow());
         BaseMod.subscribe(new zixiu.ui.ChainHints());
         BaseMod.subscribe(new zixiu.ui.DeferredCardInsert());
@@ -193,6 +195,8 @@ public class ZixiuMod implements
                 "zixiu/localization/PotionStrings.json");
         BaseMod.loadCustomStringsFile(com.megacrit.cardcrawl.localization.EventStrings.class,
                 "zixiu/localization/EventStrings.json");
+        BaseMod.loadCustomStringsFile(com.megacrit.cardcrawl.localization.MonsterStrings.class,
+                "zixiu/localization/MonsterStrings.json");
     }
 
     @Override
@@ -277,6 +281,8 @@ public class ZixiuMod implements
     /** 新开一局：九字碑的「最多遇到 2 次」要跟着这一局重新算，不能跨局累计。 */
     @Override
     public void receiveStartGame() {
+        zixiu.boss.BossChoice.beginRun();
+        zixiu.boss.OldDraftTracker.beginRun();
         zixiu.events.JiuZiBei.resetVisits();
         zixiu.patches.ForceZixiuEvent.resetRun();
         zixiu.patches.InscriptionRewardPatch.resetRun();
@@ -312,6 +318,18 @@ public class ZixiuMod implements
                 .create());
 
         registerConfigPanel();
+        zixiu.boss.BossChoice.registerSaveField();
+        zixiu.boss.OldDraftTracker.registerSaveField();
+
+        // 开发控制台：fight heartmind / zixiu phase / zixiu die
+        BaseMod.addMonster("heartmind", new BaseMod.GetMonsterGroup() {
+            @Override
+            public com.megacrit.cardcrawl.monsters.MonsterGroup get() {
+                return new com.megacrit.cardcrawl.monsters.MonsterGroup(
+                        new zixiu.boss.HeartmindMonster());
+            }
+        });
+        basemod.devcommands.ConsoleCommand.addCommand("zixiu", zixiu.boss.ZixiuDevCommand.class);
     }
 
     /**

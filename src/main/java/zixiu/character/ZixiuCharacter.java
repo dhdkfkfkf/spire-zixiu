@@ -44,6 +44,12 @@ public class ZixiuCharacter extends CustomPlayer {
     private static final String SHOULDER = "zixiu/images/char/shoulder2.png";
     private static final String CORPSE_IMG = "zixiu/images/char/corpse.png";
 
+    /**
+     * 心魔 50% 觉醒的短输入锁。挂在玩家实例上而不是静态字段：
+     * 求解器沙盒克隆玩家时它跟着走，不会把真实玩家锁死。
+     */
+    public boolean heartmindAwakeningLocked;
+
     public ZixiuCharacter(String name, AbstractPlayer.PlayerClass playerClass) {
         super(name, playerClass, new ZixiuEnergyOrb(), new StaticAnimation());
         initializeClass(CHAR_IMG, SHOULDER, SHOULDER, CORPSE_IMG, getLoadout(),

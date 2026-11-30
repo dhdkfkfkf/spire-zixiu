@@ -336,12 +336,14 @@ public final class HandActions {
 
     /** 合字触发：遗物 + 能力。外部（求解器）同步执行时也走这里。 */
     public static void notifyFusion() {
+        zixiu.boss.OldDraftTracker.LIVE.recordFusion();
         zixiu.core.RelicHooks.onFusion(AbstractDungeon.player);
         triggerFusionEffects();
     }
 
     /** 拆字触发：遗物 + 能力 + 本回合计数。 */
     public static void notifySplit() {
+        zixiu.boss.OldDraftTracker.LIVE.recordSplit();
         triggerSplitEffects();
     }
 

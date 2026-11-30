@@ -71,6 +71,9 @@ public class BurnPower extends AbstractPower {
         }
         AbstractDungeon.actionManager.addToBottom(
                 new ApplyPowerAction(target, player, new BurnPower(target, amount), amount));
+        if (player instanceof zixiu.character.ZixiuCharacter) {
+            zixiu.boss.OldDraftTracker.LIVE.recordBurn();
+        }
         // 王的效果改到回合结束（额外爆发），施加时不再有别的钩子
     }
 }

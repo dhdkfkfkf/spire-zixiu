@@ -7,9 +7,9 @@ import com.megacrit.cardcrawl.monsters.AbstractMonster;
 import zixiu.actions.GoldBarrageAction;
 
 /**
- * 吐：财大气粗，有多少钱就吐多少口。
+ * 吐：财大气粗，每 50 金币吐一口。
  *
- * <p>每有 10 金币造成 1 点伤害（升级后每 5 金币 1 点）；每次都是独立的 1 点伤害实例。
+ * <p>每有 50 金币造成一次伤害（3 点，升级 5 点）；每次都是独立的伤害实例。
  */
 public class Renew extends ZixiuCard {
 
@@ -18,9 +18,9 @@ public class Renew extends ZixiuCard {
 
     public Renew() {
         super(ID, 1, CardType.ATTACK, CardRarity.COMMON, CardTarget.ENEMY);
-        this.baseDamage = 1;
-        this.baseMagicNumber = 10;
-        this.magicNumber = 10;
+        this.baseDamage = 3;
+        this.baseMagicNumber = 50;
+        this.magicNumber = 50;
     }
 
     @Override
@@ -41,7 +41,7 @@ public class Renew extends ZixiuCard {
     public void upgrade() {
         if (!this.upgraded) {
             upgradeName();
-            upgradeMagicNumber(-5);
+            upgradeDamage(2);
         }
     }
 }

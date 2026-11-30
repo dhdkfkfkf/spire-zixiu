@@ -34,7 +34,8 @@
   },
   "zixiu:Yi": {
     "NAME": "一",
-    "DESCRIPTION": "抽 !M! 张牌。"
+    "DESCRIPTION": "造成 !D! 点伤害。",
+    "UPGRADE_DESCRIPTION": "造成 !D! 点伤害，抽 1 张牌。"
   },
   "zixiu:Shui": {
     "NAME": "水",
@@ -161,7 +162,7 @@
   },
   "zixiu:Thicket": {
     "NAME": "丛",
-    "DESCRIPTION": "将 !M! 张随机部件牌加入手牌。"
+    "DESCRIPTION": "查看抽牌堆顶 !M! 张牌，选择 1 张置入手牌。若它与本回合上一张打出的牌类型相同，复制 1 张置入手牌。 消耗 。"
   },
   "zixiu:Benevolence": {
     "NAME": "仁",
@@ -295,7 +296,7 @@
   },
   "zixiu:Renew": {
     "NAME": "吐",
-    "DESCRIPTION": "每有 !M! 金币，对目标造成 1 点伤害。"
+    "DESCRIPTION": "每有 !M! 金币，对目标造成 !D! 点伤害。"
   },
   "zixiu:Peng": {
     "NAME": "朋",
@@ -328,7 +329,7 @@
   },
   "zixiu:Dan": {
     "NAME": "胆",
-    "DESCRIPTION": "失去 1 点生命，获得 !M! 点 力量 。"
+    "DESCRIPTION": "获得 !B! 点 格挡 。抽 2 张牌，获得 2 点 能量 。永久失去 !M! 点最大生命值。若你的最大生命值不大于 !M!，不能打出。 消耗 。"
   },
   "zixiu:Miao": {
     "NAME": "淼",

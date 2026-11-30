@@ -72,6 +72,12 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 3. 复制 jar 到工作区、改 `changeNote`，双击 `upload.cmd`。
 4. `git tag v<版本> && git push --tags`，在 GitHub Release 附上 `mod/zixiu.jar` 和更新说明。
 
+## 1.1.0 更新说明（changeNote）
+
+```
+1.1.0：新增可选终局 Boss「心魔·旧我」——选角界面二选一、两阶段、50% 快速觉醒、旧稿模仿、二阶段伪字循环与逐回合力量加压；死亡纵向溶解，心脏/心魔共用四幅分镜 + 六行诗句结局。卡牌调整：胆改为消耗技能，吐削弱，一/丛重做。修复其他角色继承心魔偏好、TrueVictoryRoom 每帧重建 VictoryScreen 导致通关黑屏/无法前进、诗句页无法点击继续的问题。
+```
+
 ## 1.0.19 更新说明（changeNote）
 
 ```
@@ -143,7 +149,7 @@ java -cp tools/out CropSquare src/main/resources/zixiu/images/charSelect/portrai
 选角背景、战斗立绘、死亡图、四张通关分镜（一张背景 + 三格画面）。
 
 ■ 状态
-1.0.19，战斗验证初步完成：可正常从头打到结局，数值仍在调整。欢迎反馈。
+1.1.0，新增可选终局 Boss「心魔·旧我」；战斗验证初步完成，数值仍在调整。欢迎反馈。
 
 适配游戏版本 12-18-2022（最终版），需要 ModTheSpire / BaseMod / StSLib。
 ```
