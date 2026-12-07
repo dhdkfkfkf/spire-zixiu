@@ -253,6 +253,16 @@ public class ZixiuLibrary implements PostUpdateSubscriber {
     }
 
     private static void open() {
+        // 原版顶栏「牌组」按钮在奖励界面里打开时会先 closeCurrentScreen()，
+        // 让原版收起/重开奖励界面、复位按钮和 overlay。直接抢 MASTER_DECK_VIEW
+        // 会让奖励界面和字典卡墙在同一帧一起渲染，触发渲染冲突闪退。
+        AbstractDungeon.CurrentScreen origin = AbstractDungeon.screen;
+        if (origin == AbstractDungeon.CurrentScreen.COMBAT_REWARD
+                && AbstractDungeon.currMapNode != null
+                && AbstractDungeon.getCurrRoom() != null) {
+            AbstractDungeon.closeCurrentScreen();
+        }
+
         wantOpen = true;
         updateLayout();
         calculateScrollBounds();
@@ -271,9 +281,10 @@ public class ZixiuLibrary implements PostUpdateSubscriber {
         // 和原版牌组界面 MasterDeckViewScreen.open() 一模一样地接管屏幕：
         // 记住从哪来（previousScreen），占住 MASTER_DECK_VIEW，压黑、收战斗面板和「继续」，
         // 显示原版那个「返回」按钮。这样顶栏的地图 / 牌组 / 设置按钮都能直接把我们切走。
-        if (AbstractDungeon.screen != AbstractDungeon.CurrentScreen.NONE
-                && AbstractDungeon.screen != AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW) {
-            AbstractDungeon.previousScreen = AbstractDungeon.screen;
+        if (origin != null
+                && origin != AbstractDungeon.CurrentScreen.NONE
+                && origin != AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW) {
+            AbstractDungeon.previousScreen = origin;
         }
         AbstractDungeon.screen = AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW;
         AbstractDungeon.isScreenUp = true;
@@ -315,7 +326,8 @@ public class ZixiuLibrary implements PostUpdateSubscriber {
 
     /** 被别的界面抢了屏幕（原版自己关了 / 别的 mod 切了）：只清自己的状态。 */
     private static void abandon() {
-        if (AbstractDungeon.screen == AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW) {
+        AbstractDungeon.CurrentScreen screen = AbstractDungeon.screen;
+        if (screen == AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW) {
             close();
             return;
         }
@@ -323,6 +335,12 @@ public class ZixiuLibrary implements PostUpdateSubscriber {
         grabbedScreen = false;
         hoveredCard = null;
         clickStartedCard = null;
+
+        if (screen == AbstractDungeon.CurrentScreen.COMBAT_REWARD) {
+            // 字典开着时别的 mod 弹出了战利品界面：把我们留下的「返回」收掉，
+            // 否则它会和奖励界面的 proceed 按钮叠在一起（原版奖励界面不用 cancel）。
+            AbstractDungeon.overlayMenu.cancelButton.hide();
+        }
     }
 
     // ---- 滚动：MasterDeckViewScreen 的模型 ----
@@ -558,7 +576,12 @@ public class ZixiuLibrary implements PostUpdateSubscriber {
 
     /** 图鉴内容：背景交给原版的 blackScreen，这里只画排序条、牌和滚动条。 */
     public static void renderPage(SpriteBatch sb) {
-        if (!wantOpen || sortButtons == null) {
+        // 只在我们真正占着 MASTER_DECK_VIEW 时画。奖励界面在「更新之后、下一次 PostUpdate
+        // 之前」抢走屏幕的那一帧，wantOpen 还来不及清掉；不挡住的话卡墙会和奖励界面
+        // 在同一帧一起渲染，正是渲染冲突的来源。
+        if (!wantOpen
+                || AbstractDungeon.screen != AbstractDungeon.CurrentScreen.MASTER_DECK_VIEW
+                || sortButtons == null) {
             return;
         }
         updateLayout();
