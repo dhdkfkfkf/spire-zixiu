@@ -1,6 +1,7 @@
 package zixiu.cards;
 
 import com.megacrit.cardcrawl.cards.AbstractCard;
+import com.megacrit.cardcrawl.helpers.CardLibrary;
 import zixiu.lexicon.Component;
 import zixiu.lexicon.ZixiuLexicon;
 
@@ -19,6 +20,16 @@ public final class CardComponents {
     private static final Map<String, Supplier<AbstractCard>> FACTORY =
             new LinkedHashMap<String, Supplier<AbstractCard>>();
     private static final Map<Class<?>, String> GLYPHS = new HashMap<Class<?>, String>();
+
+    /**
+     * cardID → 字形 / 部件。
+     *
+     * 别的 mod（花园的变异卡就是这样）会把 CardLibrary 里的原卡换成自己的实现类：
+     * class 变了，但 cardID 沿用原卡的。按类型判断在这些卡上全部失效，
+     * 所以每条识别路径都要有按 cardID 的回查兜底。
+     */
+    private static final Map<String, String> GLYPH_BY_ID = new HashMap<String, String>();
+    private static final Map<String, Component> COMPONENT_BY_ID = new HashMap<String, Component>();
 
     static {
         // 闭环样品
@@ -104,17 +115,32 @@ public final class CardComponents {
         register(Zuo.GLYPH, Zuo::new, Zuo.class);
     }
 
+    static {
+        // 部件牌只有 10 张，类加载时建好 cardID → Component 的回查表。
+        for (Component component : Component.values()) {
+            AbstractCard card = createComponentRaw(component);
+            if (card != null) {
+                COMPONENT_BY_ID.put(card.cardID, component);
+            }
+        }
+    }
+
     private CardComponents() {
     }
 
     private static void register(String glyph, Supplier<AbstractCard> factory, Class<?> type) {
         FACTORY.put(glyph, factory);
         GLYPHS.put(type, glyph);
+        AbstractCard card = factory.get();
+        if (card != null) {
+            GLYPH_BY_ID.put(card.cardID, glyph);
+        }
     }
 
     public static List<Component> expand(AbstractCard card) {
-        if (card instanceof ComponentCard) {
-            return java.util.Collections.singletonList(((ComponentCard) card).component());
+        Component component = componentOf(card);
+        if (component != null) {
+            return java.util.Collections.singletonList(component);
         }
         String glyph = glyphOf(card);
         if (glyph != null) {
@@ -123,16 +149,34 @@ public final class CardComponents {
         return java.util.Collections.emptyList();
     }
 
-    public static String glyphOf(AbstractCard card) {
-        if (card instanceof ComponentCard) {
+    /** 这张牌是哪种部件；不是部件牌返回 null。 */
+    public static Component componentOf(AbstractCard card) {
+        if (card == null) {
             return null;
         }
-        return GLYPHS.get(card.getClass());
+        if (card instanceof ComponentCard) {
+            return ((ComponentCard) card).component();
+        }
+        return COMPONENT_BY_ID.get(card.cardID);
+    }
+
+    public static String glyphOf(AbstractCard card) {
+        // 先排除「它其实是部件牌」：部件牌的 cardID 不在字形表里，但顺序不能反，
+        // 否则被别的 mod 换成假部件的牌会被当成字形。
+        if (card == null || componentOf(card) != null) {
+            return null;
+        }
+        String glyph = GLYPHS.get(card.getClass());
+        if (glyph != null) {
+            return glyph;
+        }
+        // 变异后的字形牌 class 查不到，但 cardID 能查到
+        return GLYPH_BY_ID.get(card.cardID);
     }
 
     public static AbstractCard create(String glyph) {
         Supplier<AbstractCard> factory = FACTORY.get(glyph);
-        return factory == null ? null : factory.get();
+        return factory == null ? null : decorate(factory.get());
     }
 
     /** 这个字有没有实现成卡牌（配方表是 85 字全量，能合的未必有卡）。 */
@@ -159,6 +203,10 @@ public final class CardComponents {
     }
 
     public static AbstractCard createComponent(Component component) {
+        return decorate(createComponentRaw(component));
+    }
+
+    private static AbstractCard createComponentRaw(Component component) {
         switch (component) {
             case HUO:
                 return new Huo();
@@ -186,11 +234,22 @@ public final class CardComponents {
     }
 
     /**
-     * 能不能当合字材料。
+     * 如果 CardLibrary 里这个 cardID 已经被别的 mod 换成了另一个实现
+     * （花园的变异卡就是这种情况），复制那个实现，而不是用刚 new 出来的原卡。
      *
-     * 只认部件牌：成品牌要先拆再合（拆免费且不限次数），这样「合」的选牌界面里只会出现材料，
-     * 不会和「拆」的界面混在一起。
+     * 只比 class，不 import 对方的类型，其他替换卡池的 mod 也通用。
+     * 必须 makeCopy()：直接返回 CardLibrary 里的原型会让手牌/牌堆共享同一个实例。
      */
+    private static AbstractCard decorate(AbstractCard fresh) {
+        if (fresh == null) {
+            return null;
+        }
+        AbstractCard live = CardLibrary.cards.get(fresh.cardID);
+        if (live != null && live.getClass() != fresh.getClass()) {
+            return live.makeCopy();
+        }
+        return fresh;
+    }
 
     /**
      * 方案 1 的产出牌：虚无 + 消耗。
@@ -226,8 +285,14 @@ public final class CardComponents {
         }
     }
 
+    /**
+     * 能不能当合字材料。
+     *
+     * 只认部件牌：成品牌要先拆再合（拆免费且不限次数），这样「合」的选牌界面里只会出现材料，
+     * 不会和「拆」的界面混在一起。
+     */
     public static boolean isFusable(AbstractCard card) {
-        return card instanceof ComponentCard;
+        return componentOf(card) != null;
     }
 
     public static List<Component> expandAll(List<AbstractCard> cards) {
@@ -241,7 +306,7 @@ public final class CardComponents {
     public static int componentCount(List<AbstractCard> cards) {
         int count = 0;
         for (AbstractCard card : cards) {
-            if (card instanceof ComponentCard) {
+            if (componentOf(card) != null) {
                 count++;
             }
         }

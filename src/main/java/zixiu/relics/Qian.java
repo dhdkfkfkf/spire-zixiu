@@ -4,7 +4,7 @@ import com.megacrit.cardcrawl.actions.common.DrawCardAction;
 import com.megacrit.cardcrawl.cards.AbstractCard;
 import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
 import com.megacrit.cardcrawl.relics.AbstractRelic;
-import zixiu.cards.ComponentCard;
+import zixiu.cards.CardComponents;
 
 /** 前：每回合打出一张部件牌和一张成品牌后，抽 1 张牌（一回合一次）。 */
 public class Qian extends InscriptionRelic {
@@ -30,8 +30,8 @@ public class Qian extends InscriptionRelic {
 
     @Override
     public void onCardPlayed(AbstractCard card) {
-        boolean component = card instanceof ComponentCard;
-        boolean word = !component && zixiu.cards.CardComponents.glyphOf(card) != null;
+        boolean component = CardComponents.componentOf(card) != null;
+        boolean word = !component && CardComponents.glyphOf(card) != null;
         if (!component && !word) {
             return;
         }

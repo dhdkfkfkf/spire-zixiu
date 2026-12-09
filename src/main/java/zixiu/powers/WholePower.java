@@ -7,7 +7,7 @@ import com.megacrit.cardcrawl.core.AbstractCreature;
 import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
 import com.megacrit.cardcrawl.powers.AbstractPower;
 import zixiu.ZixiuMod;
-import zixiu.cards.ComponentCard;
+import zixiu.cards.CardComponents;
 
 /**
  * 全：每回合开始时，若手牌中有 4 张以上部件牌，抽 1 并获得 1 能量。
@@ -37,7 +37,7 @@ public class WholePower extends AbstractPower {
     public void atStartOfTurnPostDraw() {
         int components = 0;
         for (AbstractCard card : AbstractDungeon.player.hand.group) {
-            if (card instanceof ComponentCard) {
+            if (CardComponents.componentOf(card) != null) {
                 components++;
             }
         }

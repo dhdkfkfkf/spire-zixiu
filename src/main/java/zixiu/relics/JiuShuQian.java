@@ -6,7 +6,6 @@ import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
 import com.megacrit.cardcrawl.relics.AbstractRelic;
 import zixiu.ZixiuMod;
 import zixiu.cards.CardComponents;
-import zixiu.cards.ComponentCard;
 import zixiu.lexicon.Component;
 
 /**
@@ -29,7 +28,7 @@ public class JiuShuQian extends ZixiuRelic {
     @Override
     public void atTurnStartPostDraw() {
         for (AbstractCard card : AbstractDungeon.player.hand.group) {
-            if (card instanceof ComponentCard) {
+            if (CardComponents.componentOf(card) != null) {
                 return;
             }
         }
