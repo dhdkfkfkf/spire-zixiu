@@ -60,6 +60,17 @@ def unspaced_tokens(text):
     return found
 
 
+def glued_dynamic_blocks(text):
+    """返回粘连了后续文字的动态变量块分词，例如 `!M!，不能打出`。
+
+    BaseMod 中文卡片按空白分词后，会把任何以 ! 开头的分词整块当成动态变量，
+    宽度只按约一个字符计算；实际渲染却包含后面的文字，导致换行与居中错位。
+    """
+    pure = re.compile(r'![A-Za-z]+!')
+    return [token for token in text.split()
+            if token.startswith('!') and not pure.fullmatch(token)]
+
+
 def main():
     check = '--check' in sys.argv
     with io.open(STRINGS, encoding='utf-8') as handle:
@@ -73,8 +84,14 @@ def main():
             if not text:
                 continue
             missing = unspaced_tokens(text) if check else []
-            if missing:
-                problems.append('%s: %s' % (card_id, ', '.join(sorted(set(missing)))))
+            glued = glued_dynamic_blocks(text) if check else []
+            if missing or glued:
+                parts = []
+                if missing:
+                    parts.append('关键词未隔开: ' + ', '.join(sorted(set(missing))))
+                if glued:
+                    parts.append('动态变量块与后文粘连: ' + ', '.join(sorted(set(glued))))
+                problems.append('%s: %s' % (card_id, '; '.join(parts)))
                 continue
             fixed = format_text(text)
             if fixed != text:
@@ -87,7 +104,7 @@ def main():
             for problem in problems:
                 print(problem)
             return 1
-        print('OK：所有卡牌描述的关键词都已按分词隔开。')
+        print('OK：所有卡牌描述的关键词都已按分词隔开，动态变量块也独立成词。')
         return 0
 
     with io.open(STRINGS, 'w', encoding='utf-8') as handle:
